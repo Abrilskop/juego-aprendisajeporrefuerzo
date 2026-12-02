@@ -1,3 +1,7 @@
 # Caché de Python
 __pycache__/
 *.py[cod]
+
+# Cerebros entrenados en este equipo
+arena/cerebros_propios.json
+arena/audio/
