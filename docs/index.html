@@ -5,34 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Batalla de las Gemas</title>
 <style>
-  :root{--fondo:#1f1235;--panel:#2d1a45;--naranja:#f5a623;--rosa:#ff5c7a;--violeta:#a78bfa;--texto:#fff6e8}
+  :root{--panel:#2d1a45;--naranja:#f5a623;--rosa:#ff5c7a;--violeta:#a78bfa;--texto:#fff6e8}
   *{box-sizing:border-box}
-  body{margin:0;background:linear-gradient(#1f1235,#3a1a3a);color:var(--texto);font-family:Calibri,"Segoe UI",Arial,sans-serif;min-height:100vh}
-  h1{font-family:Impact,Cambria,serif;color:var(--naranja);text-align:center;margin:10px 0 2px;letter-spacing:1px;text-shadow:2px 2px #000;font-size:clamp(26px,5vw,44px)}
-  .sub{text-align:center;color:#ffd990;margin:0 0 10px;font-size:14px}
+  body{margin:0;background:linear-gradient(#1f1235,#4a1d3a 70%,#7a2a1a);color:var(--texto);font-family:Calibri,"Segoe UI",Arial,sans-serif;min-height:100vh}
+  h1{font-family:Impact,Cambria,serif;color:var(--naranja);text-align:center;margin:8px 0 0;letter-spacing:1px;text-shadow:3px 3px #000;font-size:clamp(26px,5vw,46px)}
+  .sub{text-align:center;color:#ffd990;margin:2px 0 8px;font-size:14px}
   #app{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;padding:0 10px 20px}
-  #izq{flex:0 1 640px;min-width:300px}
-  canvas{width:100%;height:auto;border:3px solid var(--naranja);border-radius:8px;background:#000;display:block;touch-action:manipulation}
-  #der{flex:1 1 280px;max-width:380px;display:flex;flex-direction:column;gap:8px}
-  .caja{background:var(--panel);border:2px solid #5a3a7a;border-radius:8px;padding:8px 10px;font-size:14px}
-  .jug{display:flex;justify-content:space-between;align-items:baseline}
+  #izq{flex:0 1 640px;min-width:300px;position:relative}
+  canvas#lienzo{width:100%;height:auto;aspect-ratio:1;border:3px solid var(--naranja);border-radius:10px;background:#000;display:block;touch-action:manipulation;box-shadow:0 6px 24px #0008}
+  #der{flex:1 1 290px;max-width:390px;display:flex;flex-direction:column;gap:8px}
+  .caja{background:var(--panel);border:2px solid #5a3a7a;border-radius:10px;padding:8px 10px;font-size:14px}
+  .jug{display:flex;gap:10px;align-items:center;transition:box-shadow .2s}
+  .jug canvas{width:46px;height:46px;flex:none}
+  .jug .dat{flex:1}
   .jug b{font-size:18px}
   .tu b{color:var(--naranja)}.kira b{color:var(--rosa)}.zed b{color:var(--violeta)}
-  .activo{box-shadow:0 0 0 3px #fff8}
+  .activo{box-shadow:0 0 0 3px #fffb,0 0 16px #fff6}
   .monedas{font-size:20px;font-weight:bold;color:#ffd35c}
   h3{margin:0 0 4px;font-size:13px;color:var(--naranja);text-transform:uppercase}
   #log,#mente{font-size:13px;line-height:1.35;min-height:64px}
   button,select{font:inherit;border-radius:8px;border:0;padding:8px 12px;background:var(--naranja);color:#2a1b3d;font-weight:bold;cursor:pointer}
+  button:hover{filter:brightness(1.1)}
   button.sec{background:#5a3a7a;color:#fff}
   #pad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
   #pad button{padding:12px 0;font-size:16px}
-  #velo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  #cubre{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:5;padding:12px}
-  #cubre .tarjeta{background:var(--panel);border:3px solid var(--naranja);border-radius:12px;max-width:520px;padding:18px 22px;text-align:center}
-  #cubre h2{font-family:Impact,Cambria,serif;color:var(--naranja);margin:0 0 8px;font-size:30px}
-  #cubre p{margin:6px 0;font-size:15px;text-align:left}
+  .fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #cubre{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:5;padding:12px;overflow:auto}
+  .tarjeta{background:var(--panel);border:3px solid var(--naranja);border-radius:14px;max-width:560px;padding:18px 22px;text-align:center}
+  .tarjeta h2{font-family:Impact,Cambria,serif;color:var(--naranja);margin:0 0 8px;font-size:30px}
+  .tarjeta p{margin:6px 0;font-size:15px;text-align:left}
   .centro{text-align:center}
-  #cubre p.centro{text-align:center}
+  .tarjeta p.centro{text-align:center}
+  #dojo{position:fixed;inset:0;background:linear-gradient(#1f1235,#3a1a3a);display:none;z-index:6;overflow:auto;padding:10px}
+  #dojo .cols{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+  #dojo canvas{background:#2d1a45;border:2px solid var(--naranja);border-radius:8px;max-width:100%}
   a{color:#ffd990}
   kbd{background:#0006;border-radius:4px;padding:0 5px}
 </style>
@@ -42,7 +48,7 @@
 <p class="sub">Tú contra dos IA que aprenden por refuerzo · <a href="https://github.com/Abrilskop/juego-aprendisajeporrefuerzo" target="_blank" rel="noopener">código</a> · <a href="DOCUMENTACION.pdf" target="_blank">documentación</a> · <a href="Batalla_de_las_Gemas.pdf" target="_blank">presentación</a></p>
 <div id="app">
   <div id="izq">
-    <canvas id="lienzo" width="640" height="640"></canvas>
+    <canvas id="lienzo"></canvas>
     <div class="caja centro" id="estado" style="margin-top:8px">Cargando…</div>
   </div>
   <div id="der">
@@ -59,21 +65,39 @@
         <button class="sec" id="bEsp" title="Esperar (E)">⏳ Esperar</button><span></span>
         <button id="bL">◀</button><button id="bD">▼</button><button id="bR">▶</button><span></span><span></span>
       </div>
-      <div class="centro" style="margin-top:6px;font-size:12px;color:#ffd990">Flechas/WASD mover · <kbd>Mayús</kbd>/<kbd>J</kbd> saltar · <kbd>Espacio</kbd> girar · <kbd>E</kbd> esperar · clic en una casilla</div>
+      <div class="centro" style="margin-top:6px;font-size:12px;color:#ffd990">Flechas/WASD mover · <kbd>Mayús</kbd>/<kbd>J</kbd> saltar · <kbd>Espacio</kbd> girar · <kbd>E</kbd> esperar · <kbd>P</kbd> pausa · <kbd>M</kbd> música · clic en una casilla</div>
     </div>
-    <div class="caja" id="velo">
-      <label>Velocidad IA <select id="velocidad"><option value="700">Normal</option><option value="350" selected>Rápida</option><option value="120">Muy rápida</option></select></label>
+    <div class="caja fila">
+      <label>Velocidad IA <select id="velocidad"><option value="700">Normal</option><option value="350" selected>Rápida</option><option value="120">Muy rápida</option><option value="0">Instantánea</option></select></label>
+    </div>
+    <div class="caja fila">
+      <button class="sec" id="bMusica">♪ Música: sí</button>
+      <button class="sec" id="bPausa">⏸ Pausa</button>
+      <button class="sec" id="bDojo">🥋 Dojo</button>
       <button class="sec" id="bMenu">Menú</button>
     </div>
   </div>
 </div>
 <div id="cubre"><div class="tarjeta" id="tarjeta"></div></div>
+<div id="dojo">
+  <h1 style="font-size:clamp(24px,4vw,36px)">DOJO · ASÍ APRENDEN</h1>
+  <p class="sub">Kira y Zed empiezan sin saber nada y juegan partidas contra un maniquí y entre sí. Mira cómo cambian sus pesos.</p>
+  <div class="cols">
+    <div><h3 class="centro">% de victorias (últimas 60 partidas)</h3><canvas id="cGrafica" width="520" height="300"></canvas><div id="resumen" style="margin-top:6px;font-weight:bold;line-height:1.5"></div></div>
+    <div><h3 class="centro">Lo que vale cada cosa (pesos w)</h3><canvas id="cPesos" width="520" height="420"></canvas><div class="centro" style="font-size:12px;margin-top:4px"><span style="color:#ff5c7a">■ Kira (Q-learning)</span> · <span style="color:#a78bfa">■ Zed (SARSA)</span></div></div>
+  </div>
+  <div class="centro" style="margin-top:12px"><div class="fila" style="justify-content:center">
+    <button id="dIniciar">▶ Entrenar</button><button class="sec" id="dReiniciar">↺ Empezar de cero</button>
+    <button class="sec" id="dUsar">Jugar contra este entrenamiento</button><button class="sec" id="dVolver">Volver</button>
+  </div><div id="dEstado" style="margin-top:6px"></div></div>
+</div>
 
 <script>
 /* ===========================================================
    Batalla de las Gemas (versión web)
-   Port fiel de arena/mundo.py y arena/ia.py. Las IA usan los pesos
-   entrenados en Python (cerebros.json) y no siguen aprendiendo en la web.
+   Port fiel de arena/mundo.py y arena/ia.py: las reglas, las 17 características,
+   Q-learning y SARSA con aproximación lineal. Las IA parten de los pesos
+   entrenados en Python (cerebros.json) y siguen aprendiendo mientras juegas.
    =========================================================== */
 const CEREBROS = {"F\u00e1cil": {"partidas": 5, "q": [0.012766807950976875, 0.04277851849651683, 0.023880611344651706, 0.03615772354558107, -0.0012412010997245693, 0.08542744030836466, 0.11076933394562657, 0.03924887486905727, -0.08183416043174614, 0.07680999336012898, 0.0, 0.0, -0.002118838091254229, 0.04365334425766305, 0.0, -0.00022646664064171658, -0.0698609395190544], "sarsa": [-0.1452369346402606, 0.03138013568158183, 0.02894027214668918, 0.0, 0.0012160607543200623, 0.0, 0.017665844982251846, 0.038442041637610676, -0.04405805872267238, -0.036228026277397275, 0.0, 0.0, -0.011654824020198282, 0.0, -0.00991351923328458, -0.017715809307217712, -0.04751722020742389]}, "Normal": {"partidas": 400, "q": [0.09866902908676707, 0.20285513910200917, 0.33963404045695694, 0.409084133863845, 0.09991663704999489, 1.2392467041165214, 0.06957144810777124, -0.007404572097893167, -0.3220435093598851, -0.11786472492857777, 0.1864853154146652, 0.33376180936164057, -0.0394746968069095, -0.24191819255237146, -0.04395591047209543, -0.045048718201469114, -0.042633544613959136], "sarsa": [-0.13660611509983725, 0.16704177661552494, 0.3207068806414032, 0.41424362793134467, 0.194637793272595, 1.4651227957586757, 0.09787354088515791, 0.053764955636520485, -0.3604265625456202, -0.07353636896309411, 0.14379381687720919, 0.2206064869718789, -0.04364185844500248, -0.17649982037436646, -0.1141354947016637, -0.03379505419684875, -0.03087758727461836]}, "Dif\u00edcil": {"partidas": 2000, "q": [0.0828574724224371, 0.22246628959294384, 0.3672715641238334, 0.4717527489696796, 0.17372355073557075, 1.3894835441801938, 0.11631694702011881, 0.034357686397738736, -0.4071899481903312, -0.05587879815253207, 0.18810069056780793, 0.4397969092589414, -0.06750611033213408, -0.23389491888949143, -0.11833891961719903, -0.04691084271344898, -0.06966482765815195], "sarsa": [0.034773062049623556, 0.2313704036188545, 0.3545988612108586, 0.46888718654504313, 0.1841652930662712, 1.5086325987674483, 0.1155896861198288, 0.028189075695526526, -0.41692226641061236, -0.05401211190751951, 0.1978790820103058, 0.3804458422253835, -0.0500071256762314, -0.24750569790707982, -0.14597330052110108, -0.037764008750091026, -0.054491381684500365]}};
 
@@ -85,12 +109,13 @@ const MONEDAS_INICIALES = 50;
 const COSTO = {mover:-1, salto:-3, giro:-2, esperar:-1};
 const PREMIO = {fruta:10, caja:20, llave:15, cristal:100};
 const CASTIGO_TRAMPA = -50, ROBO_GIRO = 15, RECARGA = 3;
+const GAMMA = 0.90, ALFA = 0.03, ALFA_EN_PARTIDA = 0.005, PESO_GUIA = 0.30, PREMIO_GANAR = 0.5, CASTIGO_PERDER = -0.3;
 const NIVELES = [
-  {nombre:"Playa Naranja",tam:7,rocas:4,trampas:4,frutas:8,cajas:3,mascaras:1,llaves:2,rondas:40,tema:"playa"},
-  {nombre:"Selva Perdida",tam:9,rocas:9,trampas:8,frutas:11,cajas:4,mascaras:2,llaves:2,rondas:50,tema:"selva"},
-  {nombre:"Templo Antiguo",tam:9,rocas:14,trampas:11,frutas:11,cajas:6,mascaras:2,llaves:2,rondas:55,tema:"templo"},
-  {nombre:"Cueva Volcánica",tam:11,rocas:18,trampas:17,frutas:15,cajas:7,mascaras:3,llaves:2,rondas:65,tema:"volcan"},
-  {nombre:"Fortaleza Final",tam:11,rocas:22,trampas:22,frutas:16,cajas:8,mascaras:3,llaves:1,rondas:75,tema:"fortaleza"},
+  {nombre:"Playa Naranja",tam:7,rocas:4,trampas:4,frutas:8,cajas:3,mascaras:1,llaves:2,rondas:40,tema:"playa",consejo:"Un nivel pequeño: la llave está cerca. ¡Corre al cristal!"},
+  {nombre:"Selva Perdida",tam:9,rocas:9,trampas:8,frutas:11,cajas:4,mascaras:2,llaves:2,rondas:50,tema:"selva",consejo:"Hay trampas ocultas. Fíjate por dónde pisan las IA."},
+  {nombre:"Templo Antiguo",tam:9,rocas:14,trampas:11,frutas:11,cajas:6,mascaras:2,llaves:2,rondas:55,tema:"templo",consejo:"Muchas rocas: el salto te deja pasar por encima."},
+  {nombre:"Cueva Volcánica",tam:11,rocas:18,trampas:17,frutas:15,cajas:7,mascaras:3,llaves:2,rondas:65,tema:"volcan",consejo:"Mapa grande y peligroso. La máscara te salva de una trampa."},
+  {nombre:"Fortaleza Final",tam:11,rocas:22,trampas:22,frutas:16,cajas:8,mascaras:3,llaves:1,rondas:75,tema:"fortaleza",consejo:"Solo hay UNA llave. Quien la tenga será perseguido."},
 ];
 const EXPLORACION = {"Fácil":0.15, "Normal":0.06, "Difícil":0.01};
 
@@ -267,6 +292,7 @@ const CARACT = [["sesgo","Valor base"],["fruta","Comer una fruta"],["caja","Romp
   ["trampa","Pisar trampa conocida"],["riesgo","Pisar casilla desconocida"],["golpe","Golpear a un rival"],["robo","Robar la llave"],
   ["aire","Girar sin acertar"],["peligro_llave","Quedar expuesto con llave"],["peligro","Quedar junto a un rival"],
   ["esperar","Quedarse quieto"],["salto","Saltar"]];
+const N = CARACT.length;
 const NOMBRE_ACCION = {arriba:"ir arriba",abajo:"ir abajo",izquierda:"ir a la izquierda",derecha:"ir a la derecha",
   salto_arriba:"saltar arriba",salto_abajo:"saltar abajo",salto_izquierda:"saltar a la izquierda",salto_derecha:"saltar a la derecha",
   giro:"girar y atacar",esperar:"esperar"};
@@ -290,6 +316,11 @@ class Vista {
     this.lejos = 2 * m.tam; this.objetivo = distancias(m, metas);
     const botin = [...m.frutas, ...m.cajas]; if (!yo.mascara) botin.push(...m.mascaras);
     this.botin = distancias(m, botin);
+  }
+  potencial() {
+    const yo = this.m.comp[this.i];
+    const d = Math.min(this.objetivo.has(K(yo.pos)) ? this.objetivo.get(K(yo.pos)) : this.lejos, this.lejos);
+    return +yo.llave + 1 - d / this.lejos;
   }
   caracteristicas(a) {
     const m = this.m, yo = m.comp[this.i], f = {}; CARACT.forEach(([k]) => f[k] = 0); f.sesgo = 1;
@@ -325,23 +356,47 @@ class Vista {
   }
 }
 class Agente {
-  constructor(pesos, epsilon, az = Math.random) { this.pesos = pesos; this.epsilon = epsilon; this.az = az; this.pensamiento = []; this.motivos = []; }
-  valor(f) { return f.reduce((s, x, i) => s + x * this.pesos[i], 0); }
-  decidir(m, i) {
+  /* tipo "q" (Q-learning, off-policy) o "sarsa" (on-policy) */
+  constructor(tipo, pesos, epsilon = 0.05, alfa = ALFA_EN_PARTIDA, az = Math.random) {
+    this.tipo = tipo; this.pesos = pesos ? pesos.slice() : new Array(N).fill(0);
+    this.epsilon = epsilon; this.alfa = alfa; this.az = az;
+    this.pensamiento = []; this.motivos = []; this.anterior = null;
+  }
+  olvidar() { this.anterior = null; }
+  valor(f) { let s = 0; for (let i = 0; i < f.length; i++) s += f[i] * this.pesos[i]; return s; }
+  _corregir(objetivo) {
+    const f = this.anterior[0];
+    const error = Math.max(-2, Math.min(2, objetivo - this.valor(f)));
+    this.pesos = this.pesos.map((w, i) => w + this.alfa * error * f[i]);
+  }
+  decidir(m, i, aprender = true) {
     const v = new Vista(m, i), validas = m.accionesValidas(i);
     const ops = {}; validas.forEach(a => ops[a] = v.caracteristicas(a));
     const val = {}; validas.forEach(a => val[a] = this.valor(ops[a]));
     const mejor = Math.max(...Object.values(val));
     const accion = this.az() < this.epsilon ? elegir(this.az, validas) : elegir(this.az, validas.filter(a => val[a] >= mejor - 1e-9));
+    const yo = m.comp[i], pot = v.potencial();
+    if (aprender && this.anterior) {
+      let r = yo.recompensa / 100 + PESO_GUIA * (GAMMA * pot - this.anterior[1]);
+      const futuro = this.tipo === "q" ? mejor : val[accion];
+      this._corregir(r + GAMMA * futuro);
+    }
+    yo.recompensa = 0; this.anterior = [ops[accion], pot];
     this.pensamiento = Object.entries(val).sort((a, b) => b[1] - a[1]).slice(0, 3);
     this.motivos = CARACT.slice(1).map(([, t], j) => [t, this.pesos[j+1] * ops[accion][j+1], ops[accion][j+1]])
       .filter(x => x[2]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3);
     return accion;
   }
+  terminar(m, i, aprender = true) {
+    const yo = m.comp[i];
+    if (aprender && this.anterior) this._corregir(yo.recompensa / 100 + (m.clasificacion()[0] === i ? PREMIO_GANAR : CASTIGO_PERDER));
+    yo.recompensa = 0; this.olvidar();
+  }
 }
 class Maniqui {
   constructor(az = Math.random, descuido = 0.25) { this.az = az; this.descuido = descuido; }
   decidir(m, i) {
+    m.comp[i].recompensa = 0;
     const validas = m.accionesValidas(i);
     if (this.az() < this.descuido) return elegir(this.az, validas);
     const pref = {fruta:1,caja:1,llave:2,mascara:.5,cristal:9,objetivo:.8,botin:.5,trampa:-5,riesgo:-.1,golpe:1.5,robo:2,aire:-1,peligro_llave:-.5,esperar:-.5,salto:-.2};
@@ -349,72 +404,200 @@ class Maniqui {
     const nota = a => v.caracteristicas(a).reduce((s, x, j) => s + (pref[CARACT[j][0]] || 0) * x, 0) + this.az() * .05;
     return validas.reduce((b, a) => nota(a) > nota(b) ? a : b);
   }
+  terminar(m, i) { m.comp[i].recompensa = 0; }
+}
+class Entrenamiento {
+  constructor(objetivo = 1500, az = Math.random) {
+    this.az = az; this.objetivo = objetivo;
+    this.agentes = {q: new Agente("q", null, 0.35, ALFA, az), sarsa: new Agente("sarsa", null, 0.35, ALFA, az)};
+    this.maniqui = new Maniqui(az); this.partidas = 0; this.recientes = []; this.historial = []; this._nueva();
+  }
+  _nueva() {
+    const avance = Math.min(1, this.partidas / (0.8 * this.objetivo));
+    for (const a of Object.values(this.agentes)) { a.epsilon = 0.35 - 0.30 * avance; a.alfa = ALFA - (ALFA - ALFA_EN_PARTIDA) * avance; a.olvidar(); }
+    this.mundo = new Mundo(Math.floor(this.az() * NIVELES.length), ["MANIQUÍ", "KIRA", "ZED"], this.az, this.partidas % 3);
+    this.control = [this.maniqui, this.agentes.q, this.agentes.sarsa];
+  }
+  paso() {
+    const m = this.mundo, i = m.turno;
+    m.actuar(this.control[i].decidir(m, i, true));
+    if (!m.terminado) return false;
+    this.control.forEach((j, k) => j.terminar(m, k, true));
+    this.partidas++;
+    this.recientes.push([m.clasificacion()[0], m.comp.map(c => c.monedas)]); if (this.recientes.length > 60) this.recientes.shift();
+    if (this.partidas % 5 === 0) this.historial.push([this.partidas, this.resumen()]);
+    this._nueva(); return true;
+  }
+  partida() { while (!this.paso()); }
+  resumen() {
+    const t = this.recientes.length || 1;
+    return [0, 1, 2].map(i => [100 * this.recientes.filter(r => r[0] === i).length / t, this.recientes.reduce((s, r) => s + r[1][i], 0) / t]);
+  }
 }
 
-if (typeof module !== "undefined") module.exports = {Mundo, Agente, Maniqui, NIVELES, ACCIONES, CEREBROS, vecinas, K};
+if (typeof module !== "undefined") module.exports = {Mundo, Agente, Maniqui, Entrenamiento, NIVELES, ACCIONES, CEREBROS, vecinas, K, N};
 
 /* =========================== INTERFAZ =========================== */
 if (typeof document !== "undefined") (function () {
   const $ = id => document.getElementById(id);
   const lienzo = $("lienzo"), g = lienzo.getContext("2d"), LADO = 640;
-  const TEMAS = {playa:["#f2d58a","#e8c36a","#1f7fb5"], selva:["#7fbf6a","#6aad58","#2d5a2b"], templo:["#c9b58a","#b9a276","#4a3b5c"],
-    volcan:["#6b5a5a","#5a4a4a","#8b1a0a"], fortaleza:["#8e9bb0","#7c8aa0","#222a40"]};
-  const COLOR = ["#f5a623", "#ff5c7a", "#a78bfa"], CARA = ["🦊", "🐱", "🦄"];
+  const DPR = Math.min(2, window.devicePixelRatio || 1);
+  lienzo.width = lienzo.height = LADO * DPR;
+  const COLOR = ["#f5a623", "#ff5c7a", "#a78bfa"], PELO = ["#7a3b0c", "#ffd54a", "#37d6b7"], ROPA = ["#2f6fd6", "#6b1a3a", "#3a2a7a"];
   const NOMBRES = ["TÚ", "KIRA", "ZED"], ROL = ["Jugador", "Q-learning", "SARSA"];
-  const FUENTE = "'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif";
+  const TEMAS = {
+    playa:["#f2d58a","#e8c36a","#1f7fb5"], selva:["#7fbf6a","#6aad58","#1f4a22"], templo:["#c9b58a","#b9a276","#3a2d4a"],
+    volcan:["#6b5a5a","#5a4a4a","#8b1a0a"], fortaleza:["#8e9bb0","#7c8aa0","#1a2036"]};
   let dificultad = "Normal", numero = 0, mundo, agentes, totales = [0, 0, 0], victorias = [0, 0, 0];
-  let estado = "menu", modoSalto = false, ocupado = false, flotantes = [], registro = [];
+  let estado = "menu", modoSalto = false, ocupado = false, pausado = false, temporizador = null, registro = [];
+  let particulas = [], flotantes = [], vis = [], agitar = 0, t0 = performance.now();
+  let record = +(localStorage.getItem("gemas_record") || 0);
+  try { const mi = JSON.parse(localStorage.getItem("gemas_mi_entrenamiento")); if (mi && mi.q && mi.q.length === N) CEREBROS["Mi entrenamiento"] = mi; } catch (e) {}
+
+  /* ---------------- audio sintetizado (WebAudio) ---------------- */
+  const Sonido = (function () {
+    let ctx = null, maestro = null, silencio = false, pista = null, reloj = null, paso = 0, siguiente = 0;
+    const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+    function iniciar() {
+      if (!ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ctx = new A(); maestro = ctx.createGain(); maestro.gain.value = .35; maestro.connect(ctx.destination); }
+      if (ctx.state === "suspended") ctx.resume();
+    }
+    function nota(m, t, dur, tipo, vol, destino) {
+      const o = ctx.createOscillator(), v = ctx.createGain();
+      o.type = tipo; o.frequency.value = mtof(m);
+      v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(vol, t + .01); v.gain.exponentialRampToValueAtTime(.0001, t + dur);
+      o.connect(v); v.connect(destino || maestro); o.start(t); o.stop(t + dur + .05);
+    }
+    function ruido(t, dur, vol, filtro) {
+      const n = Math.floor(ctx.sampleRate * dur), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), v = ctx.createGain();
+      s.buffer = b; f.type = "highpass"; f.frequency.value = filtro || 4000; v.gain.value = vol;
+      s.connect(f); f.connect(v); v.connect(maestro); s.start(t);
+    }
+    const CANCIONES = {
+      menu:{bpm:92, acordes:[[60,64,67,72],[57,60,64,69],[53,57,60,65],[55,59,62,67]], bajo:[36,33,29,31], patron:[0,2,1,2,3,2,1,2], tipo:"triangle", bateria:false},
+      batalla:{bpm:150, acordes:[[57,60,64,69],[53,57,60,65],[55,59,62,67],[57,60,64,69]], bajo:[33,29,31,33], patron:[0,2,3,2,1,2,3,1], tipo:"square", bateria:true},
+    };
+    function programar() {
+      const c = CANCIONES[pista]; if (!c || !ctx) return;
+      const corchea = 60 / c.bpm / 2;
+      while (siguiente < ctx.currentTime + .35) {
+        const compas = Math.floor(paso / 16) % 4, k = paso % 16;
+        const ac = c.acordes[compas];
+        if (k % 2 === 0) nota(ac[c.patron[(k / 2) % 8]] + 12, siguiente, corchea * 1.8, c.tipo, c.tipo === "square" ? .06 : .16);
+        if (k % 4 === 0) nota(c.bajo[compas], siguiente, corchea * 3.5, "triangle", .3);
+        if (c.bateria) { if (k % 4 === 0) { nota(36, siguiente, .12, "sine", .5); } if (k % 4 === 2) ruido(siguiente, .05, .18, 7000); if (k === 12) ruido(siguiente, .1, .25, 2500); }
+        siguiente += corchea; paso++;
+      }
+    }
+    function musica(nombre) {
+      iniciar(); if (!ctx || nombre === pista) return;
+      pista = nombre; clearInterval(reloj); paso = 0;
+      if (silencio) return;
+      siguiente = ctx.currentTime + .05; reloj = setInterval(programar, 120); programar();
+    }
+    function alternar() {
+      silencio = !silencio; iniciar();
+      if (silencio) { clearInterval(reloj); reloj = null; } else { const p = pista; pista = null; if (p) musica(p); }
+      return !silencio;
+    }
+    function efecto(n) {
+      if (silencio || !ctx) return; const t = ctx.currentTime;
+      switch (n) {
+        case "fruta": nota(84, t, .1, "square", .12); nota(91, t + .07, .12, "square", .12); break;
+        case "caja": ruido(t, .12, .3, 800); nota(60, t, .15, "square", .12); break;
+        case "llave": [76, 79, 83, 88].forEach((m, i) => nota(m, t + i * .07, .14, "triangle", .2)); break;
+        case "mascara": nota(72, t, .1, "square", .1); nota(79, t + .08, .1, "square", .1); nota(84, t + .16, .2, "square", .1); break;
+        case "caida": for (let i = 0; i < 6; i++) nota(70 - i * 4, t + i * .06, .1, "sawtooth", .12); break;
+        case "giro": ruido(t, .25, .3, 1500); break;
+        case "golpe": ruido(t, .1, .4, 500); nota(45, t, .15, "square", .2); break;
+        case "escudo": nota(88, t, .08, "triangle", .2); nota(76, t + .06, .2, "triangle", .2); break;
+        case "paso": nota(52, t, .04, "triangle", .08); break;
+        case "salto": for (let i = 0; i < 4; i++) nota(60 + i * 4, t + i * .03, .08, "square", .08); break;
+        case "cristal": [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => nota(m, t + i * .08, .25, "square", .12)); break;
+        case "ganar": [67, 72, 76, 79, 84].forEach((m, i) => nota(m, t + i * .12, .3, "triangle", .25)); break;
+        case "perder": [64, 62, 60, 55].forEach((m, i) => nota(m, t + i * .18, .3, "triangle", .22)); break;
+      }
+    }
+    return {iniciar, musica, alternar, efecto, get activo() { return !silencio; }};
+  })();
 
   const velocidad = () => +$("velocidad").value;
+
+  /* ---------------- flujo de la partida ---------------- */
   function nuevoNivel() {
     mundo = new Mundo(numero, NOMBRES, Math.random, numero % 3);
-    const c = CEREBROS[dificultad], e = EXPLORACION[dificultad];
-    agentes = {1: new Agente(c.q.slice(), e), 2: new Agente(c.sarsa.slice(), e)};
-    registro = []; flotantes = []; $("mente").textContent = "Aquí verás por qué decide así."; estado = "jugando"; ocupado = false;
-    log("Nivel " + (numero + 1) + ": " + mundo.nivel.nombre); siguiente();
+    const c = CEREBROS[dificultad], e = EXPLORACION[dificultad] === undefined ? 0.02 : EXPLORACION[dificultad];
+    agentes = {1: new Agente("q", c.q, e, ALFA_EN_PARTIDA), 2: new Agente("sarsa", c.sarsa, e, ALFA_EN_PARTIDA)};
+    registro = []; $("log").innerHTML = ""; particulas = []; flotantes = [];
+    vis = mundo.comp.map(c => ({x:c.pos[0], y:c.pos[1], salto:0}));
+    $("mente").textContent = "Aquí verás por qué decide así."; ocupado = true; estado = "intro"; panel();
+    Sonido.musica("batalla");
+    mostrar(`<h2>NIVEL ${numero + 1}</h2><p class="centro" style="font-size:20px"><b>${mundo.nivel.nombre}</b></p>
+      <p class="centro">${mundo.nivel.tam}×${mundo.nivel.tam} · ${mundo.nivel.rondas} rondas</p><p class="centro"><i>${mundo.nivel.consejo}</i></p>
+      <p class="centro"><button id="bListo">¡Listo!</button></p>`);
+    $("bListo").onclick = empezar; $("bListo").focus();
   }
+  function empezar() { if (estado !== "intro") return; ocultar(); estado = "jugando"; log("Nivel " + (numero + 1) + ": " + mundo.nivel.nombre); siguiente(); }
   function log(t) { registro.unshift(t); registro = registro.slice(0, 7); $("log").innerHTML = registro.map(x => "• " + x).join("<br>"); }
+  function brotar(a, color, n = 14, fuerza = 3) {
+    const cel = LADO / mundo.tam;
+    for (let i = 0; i < n; i++) { const an = Math.random() * 6.28, v = (.4 + Math.random()) * fuerza;
+      particulas.push({x:(a[0] + .5) * cel, y:(a[1] + .5) * cel, vx:Math.cos(an) * v, vy:Math.sin(an) * v - 1, vida:1, color, r:2 + Math.random() * 3}); }
+  }
   function contar(s) {
     const cel = LADO / mundo.tam;
     for (const x of s) {
-      const f = (txt, a, color) => flotantes.push({t:txt, x:(a[0] + .5) * cel, y:(a[1] + .3) * cel, v:0, color:color || "#ffe27a"});
+      const f = (txt, a, color) => flotantes.push({t:txt, x:(a[0] + .5) * cel, y:(a[1] + .2) * cel, v:0, color:color || "#ffe27a"});
       const n = NOMBRES[x.quien];
       switch (x.tipo) {
-        case "fruta": log(`${n}: fruta +10`); f("+10", x.a); break;
-        case "caja": log(`${n}: caja +20`); f("+20", x.a); break;
-        case "llave": log(`${n} consigue la llave`); f("🔑", x.a); break;
-        case "mascara": log(`${n} toma la máscara`); f("🎭", x.a); break;
-        case "caida": log(`${n} cae en una trampa −50`); f("−50", x.a, "#ff7a7a"); break;
-        case "escudo": log(`La máscara de ${n} lo salva`); f("🛡", x.a); break;
-        case "giro": log(`${n} ataca con un giro`); break;
-        case "golpe": log(`${n} golpea a ${NOMBRES[x.victima]} y le quita ${x.monedas}`); f("−15", x.a, "#ff7a7a"); break;
-        case "robo_llave": log(`${n} roba la llave a ${NOMBRES[x.victima]}`); break;
+        case "mover": Sonido.efecto("paso"); break;
+        case "salto": Sonido.efecto("salto"); vis[x.quien].salto = 1; break;
+        case "fruta": log(`${n}: fruta +10`); f("+10", x.a); brotar(x.a, "#ff9a2e"); Sonido.efecto("fruta"); break;
+        case "caja": log(`${n}: caja +20`); f("+20", x.a); brotar(x.a, "#c98a3c", 16); Sonido.efecto("caja"); break;
+        case "llave": log(`${n} consigue la llave`); f("¡LLAVE!", x.a); brotar(x.a, "#ffd54a"); Sonido.efecto("llave"); break;
+        case "mascara": log(`${n} toma la máscara`); f("MÁSCARA", x.a, "#8be9ff"); brotar(x.a, "#8be9ff"); Sonido.efecto("mascara"); break;
+        case "caida": log(`${n} cae en una trampa −50`); f("−50", x.a, "#ff7a7a"); brotar(x.a, "#ff4a4a", 22, 4); agitar = 14; Sonido.efecto("caida"); break;
+        case "escudo": log(`La máscara de ${n} lo salva`); f("¡ESCUDO!", x.a, "#8be9ff"); brotar(x.a, "#8be9ff"); Sonido.efecto("escudo"); break;
+        case "giro": log(`${n} ataca con un giro`); Sonido.efecto("giro"); brotar(mundo.comp[x.quien].pos, "#ffffff", 10, 4); break;
+        case "golpe": log(`${n} golpea a ${NOMBRES[x.victima]} y le quita ${x.monedas}`); f("−15", x.a, "#ff7a7a"); brotar(x.a, "#ffcf3a", 14, 4); agitar = 8; Sonido.efecto("golpe"); break;
+        case "robo_llave": log(`${n} roba la llave a ${NOMBRES[x.victima]}`); f("¡ROBO!", x.a, "#ffd54a"); break;
         case "aturdido": log(`${n} pierde el turno`); break;
-        case "cristal": log(`¡${n} toma el cristal! +100`); f("+100", x.a); break;
+        case "reaparece": vis[x.quien].x = x.a[0]; vis[x.quien].y = x.a[1]; break;
+        case "cristal": log(`¡${n} toma el cristal! +100`); f("+100", x.a); brotar(x.a, "#d7a8ff", 40, 5); agitar = 10; Sonido.efecto("cristal"); break;
       }
     }
+  }
+  function avatar(i) {
+    const c = $("av" + i); if (!c) return; const a = c.getContext("2d"); a.clearRect(0, 0, 92, 92);
+    a.fillStyle = COLOR[i] + "55"; a.beginPath(); a.arc(46, 46, 44, 0, 7); a.fill();
+    persona(a, 46, 50, 80, i, 0);
   }
   function panel() {
     for (let i = 0; i < 3; i++) {
       const c = mundo.comp[i], el = $("p" + i);
-      el.className = "caja jug " + ["tu", "kira", "zed"][i] + (mundo.turno === i && !mundo.terminado ? " activo" : "");
-      el.innerHTML = `<div><b>${CARA[i]} ${NOMBRES[i]}</b><div class="monedas">${c.monedas} 🪙</div>
-        <small>${c.llave ? "🔑 " : ""}${c.mascara ? "🎭 " : ""}Giro: ${c.recargaGiro ? "en " + c.recargaGiro : "listo"} · Salto: ${c.recargaSalto ? "en " + c.recargaSalto : "listo"}</small></div>
-        <div style="text-align:right"><small>${ROL[i]}</small><br><small>Campaña: ${totales[i]}</small></div>`;
+      el.className = "caja jug " + ["tu", "kira", "zed"][i] + (mundo.turno === i && !mundo.terminado && estado === "jugando" ? " activo" : "");
+      if (!el.firstChild) el.innerHTML = `<canvas id="av${i}" width="92" height="92"></canvas><div class="dat"></div><div style="text-align:right"></div>`;
+      el.children[1].innerHTML = `<b>${NOMBRES[i]}</b><div class="monedas">${c.monedas} 🪙</div>
+        <small>${c.llave ? "🔑 " : ""}${c.mascara ? "🎭 " : ""}Giro: ${c.recargaGiro ? "en " + c.recargaGiro : "listo"} · Salto: ${c.recargaSalto ? "en " + c.recargaSalto : "listo"}</small>`;
+      el.children[2].innerHTML = `<small>${ROL[i]}</small><br><small>Campaña: ${totales[i]}</small>`;
+      if (!el.dataset.av) { avatar(i); el.dataset.av = 1; }
     }
-    $("estado").textContent = mundo.terminado ? "Nivel terminado" :
+    $("estado").textContent = estado === "menu" ? "Elige la dificultad y pulsa ¡Jugar!" : mundo.terminado ? "Nivel terminado" : pausado ? "⏸ En pausa (P para seguir)" :
       `Nivel ${numero + 1} · ${mundo.nivel.nombre} · Ronda ${mundo.ronda}/${mundo.nivel.rondas} · ` + (mundo.turno === 0 ? "¡Tu turno!" : "Juega " + NOMBRES[mundo.turno] + "…");
     $("bSalto").style.outline = modoSalto ? "3px solid #fff" : "none";
   }
   function siguiente() {
-    panel(); dibujar();
+    panel(); clearTimeout(temporizador);
     if (mundo.terminado) return finNivel();
     if (mundo.turno === 0) { ocupado = false; return; }
+    if (pausado) return;
     ocupado = true;
-    const nivelActual = mundo;
-    setTimeout(() => {
-      if (estado !== "jugando" || mundo !== nivelActual) return;
-      const i = mundo.turno, ag = agentes[i], a = ag.decidir(mundo, i);
+    const actual = mundo;
+    temporizador = setTimeout(() => {
+      if (estado !== "jugando" || mundo !== actual || pausado) return;
+      const i = mundo.turno, ag = agentes[i], a = ag.decidir(mundo, i, true);
       $("mente").innerHTML = `<b>${NOMBRES[i]}</b> decide: ${NOMBRE_ACCION[a]}<br>Mejores opciones (valor Q):<br>` +
         ag.pensamiento.map(([x, v]) => `${NOMBRE_ACCION[x]}: ${v >= 0 ? "+" : ""}${v.toFixed(2)}`).join("<br>") +
         `<br><i>Por qué: ${ag.motivos.map(([t, v]) => t.toLowerCase() + " " + (v >= 0 ? "+" : "") + v.toFixed(2)).join("; ") || "sin motivo claro"}</i>`;
@@ -422,34 +605,39 @@ if (typeof document !== "undefined") (function () {
     }, velocidad());
   }
   function intentar(a) {
-    if (estado !== "jugando" || ocupado || mundo.terminado || mundo.turno !== 0) return;
+    if (estado !== "jugando" || ocupado || pausado || mundo.terminado || mundo.turno !== 0) return;
     if (!mundo.esValida(0, a)) { $("estado").textContent = "Jugada no permitida"; return; }
-    modoSalto = false; contar(mundo.actuar(a)); siguiente();
+    modoSalto = false; mundo.comp[0].recompensa = 0; contar(mundo.actuar(a)); siguiente();
   }
   const mover = d => intentar(modoSalto ? "salto_" + d : d);
   function finNivel() {
-    estado = "fin"; const cl = mundo.clasificacion(); victorias[cl[0]]++;
+    estado = "fin"; ocupado = true;
+    [1, 2].forEach(i => agentes[i].terminar(mundo, i, true));
+    const cl = mundo.clasificacion(); victorias[cl[0]]++;
     mundo.comp.forEach((c, i) => totales[i] += c.monedas);
-    panel();
+    panel(); Sonido.efecto(cl[0] === 0 ? "ganar" : "perder");
     const ultimo = numero === NIVELES.length - 1;
     const quien = mundo.capturo !== null ? `${NOMBRES[mundo.capturo]} tomó el cristal` : "Se acabaron las rondas";
     let h = `<h2>${cl[0] === 0 ? "¡GANASTE EL NIVEL!" : "Nivel para " + NOMBRES[cl[0]]}</h2><p class="centro">${quien}</p>` +
       cl.map((i, p) => `<p class="centro"><b>${p + 1}. ${NOMBRES[i]}</b>: ${mundo.comp[i].monedas} monedas (total ${totales[i]})</p>`).join("");
     if (ultimo) {
       const fin = [0, 1, 2].sort((a, b) => totales[b] - totales[a]);
+      const nuevo = totales[0] > record; if (nuevo) { record = totales[0]; localStorage.setItem("gemas_record", record); }
       h = `<h2>${fin[0] === 0 ? "¡ERES EL CAMPEÓN!" : "Campeón: " + NOMBRES[fin[0]]}</h2>` +
         fin.map((i, p) => `<p class="centro"><b>${p + 1}. ${NOMBRES[i]}</b>: ${totales[i]} monedas · ${victorias[i]} niveles</p>`).join("") +
-        `<p class="centro"><button id="bOtra">Volver al menú</button></p>`;
+        `<p class="centro">${nuevo ? "🏆 ¡Nuevo récord personal!" : "Tu récord: " + record}</p><p class="centro"><button id="bOtra">Volver al menú</button></p>`;
     } else h += `<p class="centro"><button id="bSig">Siguiente nivel ▶</button></p>`;
     mostrar(h);
-    if ($("bSig")) $("bSig").onclick = () => { ocultar(); numero++; nuevoNivel(); };
+    if ($("bSig")) { $("bSig").onclick = () => { ocultar(); numero++; nuevoNivel(); }; $("bSig").focus(); }
     if ($("bOtra")) $("bOtra").onclick = menu;
   }
   const mostrar = h => { $("tarjeta").innerHTML = h; $("cubre").style.display = "flex"; };
   const ocultar = () => { $("cubre").style.display = "none"; };
   function menu() {
+    clearTimeout(temporizador); pausado = false; $("bPausa").textContent = "⏸ Pausa";
     estado = "menu"; ocupado = true; totales = [0, 0, 0]; victorias = [0, 0, 0]; numero = 0;
-    mundo = new Mundo(0, NOMBRES, Math.random, 0); $("log").innerHTML = ""; panel(); dibujar();
+    mundo = new Mundo(0, NOMBRES, Math.random, 0); vis = mundo.comp.map(c => ({x:c.pos[0], y:c.pos[1], salto:0})); $("log").innerHTML = ""; panel();
+    const extra = CEREBROS["Mi entrenamiento"] ? "<option>Mi entrenamiento</option>" : "";
     mostrar(`<h2>BATALLA DE LAS GEMAS</h2>
       <p>• 5 niveles. Gana quien junte más monedas.</p>
       <p>• Toma una <b>LLAVE</b> 🔑 (+15) y llévala al <b>CRISTAL</b> 💎 del centro (+100): termina el nivel.</p>
@@ -457,71 +645,231 @@ if (typeof document !== "undefined") (function () {
       <p>• Trampas ocultas: −50, pierdes la llave y vuelves a tu salida. La máscara 🎭 te salva una vez.</p>
       <p>• <b>Giro</b>: golpea a quien esté al lado (robas monedas y la llave). <b>Salto</b>: 2 casillas por encima de rocas y trampas.</p>
       <p class="centro">Dificultad (cuánto entrenó la IA):
-        <select id="dif"><option>Fácil</option><option selected>Normal</option><option>Difícil</option></select></p>
-      <p class="centro"><button id="bJugar">¡Jugar!</button></p>`);
-    $("bJugar").onclick = () => { dificultad = $("dif").value; ocultar(); nuevoNivel(); };
+        <select id="dif"><option>Fácil</option><option selected>Normal</option><option>Difícil</option>${extra}</select></p>
+      <p class="centro"><button id="bJugar">¡Jugar!</button> <button class="sec" id="bDojoM">🥋 Ver cómo aprenden</button></p>
+      <p class="centro" style="font-size:13px;color:#ffd990">${record ? "Tu récord: " + record + " monedas" : "Aún no tienes récord"}</p>`);
+    $("bJugar").onclick = () => { Sonido.iniciar(); dificultad = $("dif").value; ocultar(); numero = 0; nuevoNivel(); };
+    $("bDojoM").onclick = () => { ocultar(); dojo(); };
+    Sonido.musica("menu");
+  }
+  function pausar() {
+    if (estado !== "jugando") return;
+    pausado = !pausado; $("bPausa").textContent = pausado ? "▶ Seguir" : "⏸ Pausa";
+    if (pausado) clearTimeout(temporizador); else siguiente();
+    panel();
   }
 
-  /* ---- dibujo ---- */
-  function dibujar() {
-    if (!mundo) return;
-    const n = mundo.tam, cel = LADO / n, t = TEMAS[mundo.nivel.tema];
-    g.fillStyle = t[2]; g.fillRect(0, 0, LADO, LADO);
-    g.textAlign = "center"; g.textBaseline = "middle";
-    const emoji = (e, x, y, esc = 1) => { g.font = Math.floor(cel * .62 * esc) + "px " + FUENTE; g.fillStyle = "#000"; g.fillText(e, (x + .5) * cel, (y + .53) * cel); };
-    for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) {
-      g.fillStyle = (x + y) % 2 ? t[0] : t[1]; g.fillRect(x * cel + 1, y * cel + 1, cel - 2, cel - 2);
-    }
-    mundo.comp.forEach((c, i) => { g.strokeStyle = COLOR[i]; g.setLineDash([5, 4]); g.lineWidth = 3;
-      g.strokeRect(c.inicio[0] * cel + 6, c.inicio[1] * cel + 6, cel - 12, cel - 12); g.setLineDash([]); });
-    mundo.rocas.forEach(k => { const [x, y] = P(k); emoji("🪨", x, y); });
-    mundo.reveladas.forEach(k => { const [x, y] = P(k); emoji("🕳️", x, y); });
-    mundo.frutas.forEach(k => { const [x, y] = P(k); emoji("🍎", x, y, .85); });
-    mundo.cajas.forEach(k => { const [x, y] = P(k); emoji("📦", x, y, .9); });
-    mundo.mascaras.forEach(k => { const [x, y] = P(k); emoji("🎭", x, y, .85); });
-    mundo.llaves.forEach(k => { const [x, y] = P(k); emoji("🔑", x, y); });
-    emoji("💎", mundo.cristal[0], mundo.cristal[1], 1.15);
-    if (estado === "jugando" && !ocupado && mundo.turno === 0) {
+  /* ---------------- Dojo: entrenamiento en vivo ---------------- */
+  let ent = null, corriendo = false;
+  function dojo() {
+    $("dojo").style.display = "block"; Sonido.musica("menu");
+    if (!ent) ent = new Entrenamiento(1500); dibujarDojo();
+  }
+  function bucleDojo() {
+    if (!corriendo) return;
+    const fin = performance.now() + 14;
+    while (performance.now() < fin) ent.paso();
+    dibujarDojo(); requestAnimationFrame(bucleDojo);
+  }
+  function dibujarDojo() {
+    const cg = $("cGrafica").getContext("2d"), W = 520, H = 300, ml = 40, mb = 24;
+    cg.clearRect(0, 0, W, H); cg.font = "11px Calibri"; cg.textAlign = "right";
+    for (let p = 0; p <= 100; p += 25) { const y = 10 + (H - mb - 20) * (1 - p / 100); cg.strokeStyle = "#5a3a7a"; cg.beginPath(); cg.moveTo(ml, y); cg.lineTo(W - 10, y); cg.stroke(); cg.fillStyle = "#ffd990"; cg.fillText(p + "%", ml - 4, y + 4); }
+    const h = ent.historial, cols = ["#c0b8c8", "#ff5c7a", "#a78bfa"], maxx = Math.max(h.length - 1, 1);
+    cols.forEach((col, s) => { cg.strokeStyle = col; cg.lineWidth = 2.5; cg.beginPath();
+      h.forEach((p, i) => { const x = ml + (W - ml - 10) * i / maxx, y = 10 + (H - mb - 20) * (1 - p[1][s][0] / 100); i ? cg.lineTo(x, y) : cg.moveTo(x, y); }); cg.stroke(); });
+    cg.fillStyle = "#ffd990"; cg.textAlign = "center"; cg.fillText("partidas de práctica (" + ent.partidas + ")", W / 2, H - 6);
+    const r = ent.resumen(), nom = ["Maniquí (reglas fijas)", "Kira · Q-learning", "Zed · SARSA"];
+    $("resumen").innerHTML = r.map((x, i) => `<span style="color:${cols[i]}">${nom[i]}: gana ${Math.round(x[0])} % · ${Math.round(x[1])} monedas por partida</span>`).join("<br>");
+    const cp = $("cPesos").getContext("2d"), PW = 520, PH = 420; cp.clearRect(0, 0, PW, PH);
+    const fh = (PH - 10) / N, cx = 330, esc = 90; cp.font = "12px Calibri";
+    cp.strokeStyle = "#8a6aaa"; cp.beginPath(); cp.moveTo(cx, 0); cp.lineTo(cx, PH); cp.stroke();
+    CARACT.forEach(([, texto], i) => {
+      const y = 6 + i * fh; cp.fillStyle = "#fff6e8"; cp.textAlign = "left"; cp.fillText(texto, 6, y + fh * .62);
+      [["q", "#ff5c7a", 0], ["sarsa", "#a78bfa", 1]].forEach(([tipo, col, k]) => {
+        const w = ent.agentes[tipo].pesos[i], largo = Math.max(-170, Math.min(170, w * esc));
+        cp.fillStyle = col; cp.fillRect(largo >= 0 ? cx : cx + largo, y + 3 + k * (fh * .38), Math.abs(largo), fh * .34);
+      });
+    });
+    $("dEstado").textContent = corriendo ? "Entrenando… " + ent.partidas + " partidas" : "Pulsa Entrenar para empezar (" + ent.partidas + " partidas hechas)";
+    $("dIniciar").textContent = corriendo ? "⏸ Pausar" : "▶ Entrenar";
+  }
+  $("dIniciar").onclick = () => { corriendo = !corriendo; if (corriendo) requestAnimationFrame(bucleDojo); dibujarDojo(); };
+  $("dReiniciar").onclick = () => { corriendo = false; ent = new Entrenamiento(1500); dibujarDojo(); };
+  $("dVolver").onclick = () => { corriendo = false; $("dojo").style.display = "none"; menu(); };
+  $("dUsar").onclick = () => {
+    if (ent.partidas < 5) { $("dEstado").textContent = "Entrena al menos unas partidas primero."; return; }
+    CEREBROS["Mi entrenamiento"] = {partidas:ent.partidas, q:ent.agentes.q.pesos.slice(), sarsa:ent.agentes.sarsa.pesos.slice()};
+    localStorage.setItem("gemas_mi_entrenamiento", JSON.stringify(CEREBROS["Mi entrenamiento"]));
+    corriendo = false; $("dojo").style.display = "none"; menu(); $("dif").value = "Mi entrenamiento";
+  };
+
+  /* ---------------- dibujo vectorial ---------------- */
+  const hash = (x, y, s = 0) => { let h = (x * 374761393 + y * 668265263 + s * 1274126177) >>> 0; h = (h ^ (h >> 13)) * 1274126177 >>> 0; return (h & 0xffff) / 65535; };
+  function sombra(c, x, y, rx, ry, a = .28) { c.fillStyle = `rgba(0,0,0,${a})`; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill(); }
+  function roca(c, x, y, s, k) {
+    sombra(c, x, y + s * .3, s * .42, s * .13);
+    c.fillStyle = "#8d8d99"; c.strokeStyle = "#2b2b36"; c.lineWidth = 2; c.beginPath();
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, r = s * (.34 + hash(k, i, 3) * .1); const px = x + Math.cos(a) * r * 1.15, py = y - s * .05 + Math.sin(a) * r * .85; i ? c.lineTo(px, py) : c.moveTo(px, py); }
+    c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = "#b8b8c6"; c.beginPath(); c.ellipse(x - s * .1, y - s * .14, s * .13, s * .08, -.5, 0, 7); c.fill();
+  }
+  function fruta(c, x, y, s, t) {
+    const b = Math.sin(t / 280 + x) * s * .03; sombra(c, x, y + s * .28, s * .22, s * .06);
+    const gr = c.createRadialGradient(x - s * .07, y - s * .1 + b, s * .02, x, y + b, s * .26); gr.addColorStop(0, "#ffc46b"); gr.addColorStop(1, "#e8590c");
+    c.fillStyle = gr; c.strokeStyle = "#7a2e00"; c.lineWidth = 2; c.beginPath(); c.arc(x, y + b, s * .24, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = "#3aa14a"; c.beginPath(); c.ellipse(x + s * .08, y - s * .26 + b, s * .1, s * .045, -.6, 0, 7); c.fill();
+  }
+  function caja(c, x, y, s, t) {
+    const w = s * .56, b = Math.sin(t / 400 + y) * s * .02; sombra(c, x, y + s * .3, w * .6, s * .06);
+    c.fillStyle = "#c98a3c"; c.strokeStyle = "#5a3410"; c.lineWidth = 2.5; c.beginPath(); c.roundRect(x - w / 2, y - w / 2 + b, w, w, 4); c.fill(); c.stroke();
+    c.strokeStyle = "#8a5a22"; c.lineWidth = 2; c.beginPath(); c.moveTo(x - w / 2, y - w / 6 + b); c.lineTo(x + w / 2, y - w / 6 + b); c.moveTo(x - w / 2, y + w / 6 + b); c.lineTo(x + w / 2, y + w / 6 + b); c.stroke();
+    c.fillStyle = "#ffe27a"; c.font = "bold " + Math.floor(s * .3) + "px Impact,Arial"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("?", x, y + b + 1);
+  }
+  function llave(c, x, y, s, t) {
+    const b = Math.sin(t / 250) * s * .05, p = .5 + .5 * Math.sin(t / 220);
+    c.fillStyle = `rgba(255,220,90,${.15 + .2 * p})`; c.beginPath(); c.arc(x, y + b, s * (.3 + .06 * p), 0, 7); c.fill();
+    c.strokeStyle = "#7a5a00"; c.lineWidth = 3; c.fillStyle = "#ffd54a";
+    c.beginPath(); c.arc(x - s * .12, y + b, s * .11, 0, 7); c.stroke(); c.beginPath(); c.arc(x - s * .12, y + b, s * .11, 0, 7); c.lineWidth = 6; c.strokeStyle = "#ffd54a"; c.stroke();
+    c.fillRect(x - s * .02, y + b - s * .03, s * .3, s * .06); c.fillRect(x + s * .18, y + b, s * .05, s * .1); c.fillRect(x + s * .1, y + b, s * .05, s * .08);
+  }
+  function mascara(c, x, y, s, t) {
+    const b = Math.sin(t / 330 + x) * s * .03; sombra(c, x, y + s * .3, s * .2, s * .05);
+    c.fillStyle = "#37d6b7"; for (let i = -1; i <= 1; i++) { c.beginPath(); c.ellipse(x + i * s * .1, y - s * .27 + b, s * .035, s * .09, i * .4, 0, 7); c.fill(); }
+    c.fillStyle = "#9a4a22"; c.strokeStyle = "#3a1a08"; c.lineWidth = 2.5; c.beginPath(); c.roundRect(x - s * .17, y - s * .22 + b, s * .34, s * .5, s * .08); c.fill(); c.stroke();
+    c.fillStyle = "#fff"; c.beginPath(); c.ellipse(x - s * .07, y - s * .08 + b, s * .05, s * .06, 0, 0, 7); c.ellipse(x + s * .07, y - s * .08 + b, s * .05, s * .06, 0, 0, 7); c.fill();
+    c.fillStyle = "#000"; c.beginPath(); c.arc(x - s * .07, y - s * .07 + b, s * .02, 0, 7); c.arc(x + s * .07, y - s * .07 + b, s * .02, 0, 7); c.fill();
+    c.fillStyle = "#3a1a08"; c.fillRect(x - s * .09, y + s * .1 + b, s * .18, s * .05);
+  }
+  function cristal(c, x, y, s, t) {
+    const p = .5 + .5 * Math.sin(t / 300), b = Math.sin(t / 500) * s * .04;
+    c.strokeStyle = `rgba(255,220,120,${.5 + .4 * p})`; c.lineWidth = 3; c.beginPath(); c.ellipse(x, y + s * .3, s * (.34 + .04 * p), s * .1, 0, 0, 7); c.stroke();
+    c.fillStyle = `rgba(190,120,255,${.18 + .15 * p})`; c.beginPath(); c.arc(x, y + b, s * .42, 0, 7); c.fill();
+    const pts = [[0, -.36], [.24, -.08], [0, .3], [-.24, -.08]];
+    c.fillStyle = "#b45cff"; c.strokeStyle = "#3a0a6a"; c.lineWidth = 2.5; c.beginPath(); pts.forEach((q, i) => i ? c.lineTo(x + q[0] * s, y + b + q[1] * s) : c.moveTo(x + q[0] * s, y + b + q[1] * s)); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = "#e3b8ff"; c.beginPath(); c.moveTo(x, y + b - s * .36); c.lineTo(x + s * .24, y + b - s * .08); c.lineTo(x, y + b - s * .08); c.closePath(); c.fill();
+    c.fillStyle = "#fff"; c.beginPath(); c.arc(x - s * .08, y + b - s * .12, s * .03, 0, 7); c.fill();
+  }
+  function hoyo(c, x, y, s) {
+    c.fillStyle = "#1a0f0a"; c.strokeStyle = "#000"; c.lineWidth = 2; c.beginPath(); c.ellipse(x, y + s * .05, s * .36, s * .26, 0, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = "#e8e8e8"; for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(x + i * s * .12 - s * .04, y + s * .1); c.lineTo(x + i * s * .12, y - s * .08); c.lineTo(x + i * s * .12 + s * .04, y + s * .1); c.fill(); }
+  }
+  /* personaje: cabeza redonda, pelo de picos, ojos y sonrisa */
+  function persona(c, x, y, s, i, t) {
+    const sal = Math.sin(t / 220 + i * 2) * s * .015;
+    sombra(c, x, y + s * .38, s * .3, s * .07, .3);
+    c.fillStyle = "#c82020"; c.strokeStyle = "#400"; c.lineWidth = 2;
+    for (const dx of [-.12, .12]) { c.beginPath(); c.ellipse(x + dx * s, y + s * .33, s * .1, s * .06, 0, 0, 7); c.fill(); c.stroke(); }
+    c.fillStyle = ROPA[i]; c.beginPath(); c.roundRect(x - s * .2, y + s * .08 + sal, s * .4, s * .26, s * .06); c.fill(); c.stroke();
+    c.fillStyle = "#fff"; for (const dx of [-.27, .27]) { c.beginPath(); c.arc(x + dx * s, y + s * .17 + sal, s * .07, 0, 7); c.fill(); c.stroke(); }
+    c.fillStyle = PELO[i]; c.strokeStyle = "#000"; c.beginPath();
+    for (let k = 0; k < 5; k++) { const a = -3.14 + (k + .5) * 3.14 / 5; c.moveTo(x + Math.cos(a - .28) * s * .26, y - s * .08 + sal + Math.sin(a - .28) * s * .26);
+      c.lineTo(x + Math.cos(a) * s * .44, y - s * .08 + sal + Math.sin(a) * s * .44); c.lineTo(x + Math.cos(a + .28) * s * .26, y - s * .08 + sal + Math.sin(a + .28) * s * .26); }
+    c.fill(); c.stroke();
+    c.fillStyle = COLOR[i]; c.beginPath(); c.arc(x, y - s * .02 + sal, s * .27, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = "#fff"; c.beginPath(); c.ellipse(x - s * .1, y - s * .06 + sal, s * .075, s * .09, 0, 0, 7); c.ellipse(x + s * .1, y - s * .06 + sal, s * .075, s * .09, 0, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = "#1a9a3a"; c.beginPath(); c.arc(x - s * .09, y - s * .05 + sal, s * .04, 0, 7); c.arc(x + s * .11, y - s * .05 + sal, s * .04, 0, 7); c.fill();
+    c.fillStyle = "#000"; c.beginPath(); c.arc(x - s * .09, y - s * .05 + sal, s * .018, 0, 7); c.arc(x + s * .11, y - s * .05 + sal, s * .018, 0, 7); c.fill();
+    c.strokeStyle = "#400"; c.lineWidth = 2.2; c.beginPath(); c.arc(x, y + s * .05 + sal, s * .1, .2, 2.94); c.stroke();
+  }
+  function baldosa(c, x, y, cel, tema, n) {
+    const t = TEMAS[tema], px = x * cel, py = y * cel;
+    c.fillStyle = (x + y) % 2 ? t[0] : t[1]; c.fillRect(px + 1, py + 1, cel - 2, cel - 2);
+    c.fillStyle = "rgba(255,255,255,.16)"; c.fillRect(px + 1, py + 1, cel - 2, 3); c.fillRect(px + 1, py + 1, 3, cel - 2);
+    c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(px + 1, py + cel - 4, cel - 2, 3); c.fillRect(px + cel - 4, py + 1, 3, cel - 2);
+    const r = hash(x, y, 1), r2 = hash(x, y, 2);
+    if (tema === "playa" && r > .55) { c.fillStyle = "rgba(160,110,40,.35)"; c.beginPath(); c.arc(px + r * cel, py + r2 * cel, 2, 0, 7); c.arc(px + r2 * cel * .8 + 6, py + r * cel * .7 + 8, 1.5, 0, 7); c.fill(); }
+    if (tema === "selva" && r > .5) { c.strokeStyle = "rgba(20,80,20,.5)"; c.lineWidth = 2; c.beginPath(); const bx = px + r * cel * .8 + 6, by = py + cel - 8; c.moveTo(bx, by); c.lineTo(bx - 3, by - 8); c.moveTo(bx, by); c.lineTo(bx + 1, by - 10); c.moveTo(bx, by); c.lineTo(bx + 4, by - 7); c.stroke(); }
+    if (tema === "templo" && r > .6) { c.strokeStyle = "rgba(60,40,20,.4)"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(px + r2 * cel, py + 4); c.lineTo(px + r2 * cel + 8, py + cel * .5); c.lineTo(px + r2 * cel - 2, py + cel - 6); c.stroke(); }
+    if (tema === "volcan" && r > .7) { c.fillStyle = "rgba(255,120,30,.55)"; c.beginPath(); c.arc(px + r2 * cel, py + r * cel, 2.2, 0, 7); c.fill(); }
+    if (tema === "fortaleza") { c.strokeStyle = "rgba(20,30,50,.35)"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(px + 1, py + cel / 2); c.lineTo(px + cel - 1, py + cel / 2); c.moveTo(px + cel / 2 + (y % 2 ? 8 : -8), py + 1); c.lineTo(px + cel / 2 + (y % 2 ? 8 : -8), py + cel / 2); c.stroke(); }
+  }
+  function dibujar(t) {
+    const c = g; c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const n = mundo.tam, cel = LADO / n, tema = mundo.nivel.tema;
+    c.fillStyle = TEMAS[tema][2]; c.fillRect(0, 0, LADO, LADO);
+    c.save();
+    if (agitar > 0) c.translate((Math.random() - .5) * agitar * .8, (Math.random() - .5) * agitar * .8);
+    for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) baldosa(c, x, y, cel, tema, n);
+    mundo.comp.forEach((q, i) => { c.strokeStyle = COLOR[i]; c.setLineDash([6, 5]); c.lineWidth = 3; c.beginPath(); c.ellipse((q.inicio[0] + .5) * cel, (q.inicio[1] + .5) * cel, cel * .36, cel * .26, 0, 0, 7); c.stroke(); c.setLineDash([]); });
+    if (estado === "jugando" && !ocupado && !pausado && mundo.turno === 0) {
       for (const a of mundo.accionesValidas(0)) {
         if (a === "giro" || a === "esperar") continue;
         const salto = a.startsWith("salto_"); if (salto !== modoSalto) continue;
-        const d = mundo.destino(0, a);
-        g.fillStyle = "#ffffffaa"; g.beginPath(); g.arc((d[0] + .5) * cel, (d[1] + .5) * cel, cel * .13, 0, 7); g.fill();
+        const d = mundo.destino(0, a), p = .5 + .5 * Math.sin(t / 200);
+        c.fillStyle = `rgba(255,255,255,${.35 + .25 * p})`; c.beginPath(); c.arc((d[0] + .5) * cel, (d[1] + .5) * cel, cel * (.14 + .03 * p), 0, 7); c.fill();
       }
     }
-    mundo.comp.forEach((c, i) => {
-      const x = (c.pos[0] + .5) * cel, y = (c.pos[1] + .5) * cel, activo = mundo.turno === i && !mundo.terminado;
-      g.fillStyle = COLOR[i]; g.beginPath(); g.arc(x, y, cel * .38, 0, 7); g.fill();
-      g.strokeStyle = activo ? "#fff" : "#000a"; g.lineWidth = activo ? 4 : 2; g.stroke();
-      g.font = Math.floor(cel * .5) + "px " + FUENTE; g.fillStyle = "#000"; g.fillText(CARA[i], x, y + 1);
-      g.font = Math.floor(cel * .3) + "px " + FUENTE;
-      if (c.llave) g.fillText("🔑", x + cel * .3, y - cel * .3);
-      if (c.mascara) g.fillText("🎭", x - cel * .3, y - cel * .3);
-      if (c.aturdido) g.fillText("💫", x, y - cel * .42);
-      g.font = "bold " + Math.floor(cel * .22) + "px Calibri,Arial"; g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = 3;
-      g.strokeText(NOMBRES[i], x, y + cel * .47); g.fillText(NOMBRES[i], x, y + cel * .47);
+    const items = [];
+    mundo.rocas.forEach(k => { const [x, y] = P(k); items.push([y, () => roca(c, (x + .5) * cel, (y + .55) * cel, cel, x * 31 + y)]); });
+    mundo.reveladas.forEach(k => { const [x, y] = P(k); items.push([y - .1, () => hoyo(c, (x + .5) * cel, (y + .5) * cel, cel)]); });
+    mundo.frutas.forEach(k => { const [x, y] = P(k); items.push([y, () => fruta(c, (x + .5) * cel, (y + .5) * cel, cel, t)]); });
+    mundo.cajas.forEach(k => { const [x, y] = P(k); items.push([y, () => caja(c, (x + .5) * cel, (y + .5) * cel, cel, t)]); });
+    mundo.mascaras.forEach(k => { const [x, y] = P(k); items.push([y, () => mascara(c, (x + .5) * cel, (y + .5) * cel, cel, t)]); });
+    mundo.llaves.forEach(k => { const [x, y] = P(k); items.push([y, () => llave(c, (x + .5) * cel, (y + .5) * cel, cel, t)]); });
+    items.push([mundo.cristal[1], () => cristal(c, (mundo.cristal[0] + .5) * cel, (mundo.cristal[1] + .5) * cel, cel, t)]);
+    mundo.comp.forEach((q, i) => {
+      const v = vis[i], elev = v.salto ? Math.sin(Math.min(1, v.salto) * 3.14) * cel * .35 : 0;
+      items.push([v.y + .3, () => {
+        const x = (v.x + .5) * cel, y = (v.y + .5) * cel - elev;
+        const activo = mundo.turno === i && !mundo.terminado && estado === "jugando";
+        if (activo) { c.strokeStyle = "#fff"; c.lineWidth = 3; c.beginPath(); c.ellipse(x, y + cel * .36, cel * .36, cel * .1, 0, 0, 7); c.stroke(); }
+        persona(c, x, y, cel * .95, i, t);
+        c.font = Math.floor(cel * .3) + "px 'Segoe UI Emoji','Apple Color Emoji',sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#000";
+        if (q.llave) c.fillText("🔑", x + cel * .3, y - cel * .3);
+        if (q.mascara) c.fillText("🎭", x - cel * .3, y - cel * .3);
+        if (q.aturdido) c.fillText("💫", x, y - cel * .5);
+        c.font = "bold " + Math.floor(cel * .21) + "px Calibri,Arial"; c.fillStyle = "#fff"; c.strokeStyle = COLOR[i]; c.lineWidth = 4;
+        c.strokeText(NOMBRES[i], x, y + cel * .5); c.fillText(NOMBRES[i], x, y + cel * .5);
+      }]);
     });
+    items.sort((a, b) => a[0] - b[0]).forEach(it => it[1]());
+    for (const p of particulas) { c.globalAlpha = Math.max(0, p.vida); c.fillStyle = p.color; c.beginPath(); c.arc(p.x, p.y, p.r * p.vida, 0, 7); c.fill(); }
+    c.globalAlpha = 1;
     for (const f of flotantes) {
-      g.globalAlpha = Math.max(0, 1 - f.v / 45); g.font = "bold " + Math.floor(cel * .4) + "px Impact,Arial"; g.fillStyle = f.color;
-      g.strokeStyle = "#000"; g.lineWidth = 3; g.strokeText(f.t, f.x, f.y - f.v); g.fillText(f.t, f.x, f.y - f.v); g.globalAlpha = 1;
+      c.globalAlpha = Math.max(0, 1 - f.v / 55); c.font = "bold " + Math.floor(cel * .38) + "px Impact,Arial"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillStyle = f.color; c.strokeStyle = "#000"; c.lineWidth = 4; c.strokeText(f.t, f.x, f.y - f.v); c.fillText(f.t, f.x, f.y - f.v); c.globalAlpha = 1;
     }
+    c.restore();
+    if (pausado) { c.fillStyle = "rgba(0,0,0,.55)"; c.fillRect(0, 0, LADO, LADO); c.fillStyle = "#ffd990"; c.font = "bold 54px Impact,Arial"; c.textAlign = "center"; c.fillText("PAUSA", LADO / 2, LADO / 2); }
   }
-  function animar() { if (flotantes.length) { flotantes.forEach(f => f.v += 1); flotantes = flotantes.filter(f => f.v < 45); dibujar(); } requestAnimationFrame(animar); }
-  requestAnimationFrame(animar);
+  function animar(ahora) {
+    const t = ahora - t0;
+    if (mundo) {
+      mundo.comp.forEach((q, i) => {
+        const v = vis[i]; if (!v) return;
+        const dx = q.pos[0] - v.x, dy = q.pos[1] - v.y, d = Math.hypot(dx, dy);
+        if (d < .02) { v.x = q.pos[0]; v.y = q.pos[1]; v.salto = 0; } else { const k = d > 1.5 ? .22 : .32; v.x += dx * k; v.y += dy * k; if (v.salto) v.salto = Math.min(1, v.salto + .08); }
+      });
+      particulas.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += .18; p.vida -= .028; }); particulas = particulas.filter(p => p.vida > 0);
+      flotantes.forEach(f => f.v += 1); flotantes = flotantes.filter(f => f.v < 55);
+      if (agitar > 0) agitar--;
+      dibujar(t);
+    }
+    requestAnimationFrame(animar);
+  }
 
-  /* ---- controles ---- */
+  /* ---------------- controles ---------------- */
   const MAPA = {ArrowUp:"arriba", w:"arriba", W:"arriba", ArrowDown:"abajo", s:"abajo", S:"abajo", ArrowLeft:"izquierda", a:"izquierda", A:"izquierda", ArrowRight:"derecha", d:"derecha", D:"derecha"};
-  const alternarSalto = () => { modoSalto = !modoSalto; panel(); dibujar(); };
+  const alternarSalto = () => { modoSalto = !modoSalto; panel(); };
+  const cambiarMusica = () => { const s = Sonido.alternar(); $("bMusica").textContent = "♪ Música: " + (s ? "sí" : "no"); };
   addEventListener("keydown", e => {
+    Sonido.iniciar();
+    if ($("dojo").style.display === "block") return;
+    if (e.key === "Enter" && estado === "intro") { empezar(); return; }
     if (MAPA[e.key]) { e.preventDefault(); intentar((e.shiftKey || modoSalto ? "salto_" : "") + MAPA[e.key]); }
     else if (e.key === " ") { e.preventDefault(); intentar("giro"); }
     else if (e.key === "e" || e.key === "E") intentar("esperar");
     else if (e.key === "j" || e.key === "J") alternarSalto();
+    else if (e.key === "p" || e.key === "P") pausar();
+    else if (e.key === "m" || e.key === "M") cambiarMusica();
   });
   $("bU").onclick = () => mover("arriba"); $("bD").onclick = () => mover("abajo"); $("bL").onclick = () => mover("izquierda"); $("bR").onclick = () => mover("derecha");
-  $("bGiro").onclick = () => intentar("giro"); $("bEsp").onclick = () => intentar("esperar"); $("bSalto").onclick = alternarSalto; $("bMenu").onclick = menu;
+  $("bGiro").onclick = () => intentar("giro"); $("bEsp").onclick = () => intentar("esperar"); $("bSalto").onclick = alternarSalto;
+  $("bMenu").onclick = () => { Sonido.iniciar(); menu(); }; $("bPausa").onclick = pausar; $("bMusica").onclick = cambiarMusica;
+  $("bDojo").onclick = () => { Sonido.iniciar(); if (estado === "jugando" && !pausado) pausar(); dojo(); };
   lienzo.addEventListener("click", e => {
-    if (!mundo || estado !== "jugando") return;
+    Sonido.iniciar(); if (!mundo || estado !== "jugando") return;
     const r = lienzo.getBoundingClientRect(), cel = r.width / mundo.tam;
     const c = [Math.floor((e.clientX - r.left) / cel), Math.floor((e.clientY - r.top) / cel)];
     const yo = mundo.comp[0].pos, dx = c[0] - yo[0], dy = c[1] - yo[1];
@@ -530,7 +878,7 @@ if (typeof document !== "undefined") (function () {
     else if ((Math.abs(dx) === 2 && !dy) || (Math.abs(dy) === 2 && !dx)) intentar("salto_" + dir);
     else if (!dx && !dy) intentar("giro");
   });
-  menu();
+  menu(); requestAnimationFrame(animar);
 })();
 </script>
 </body>

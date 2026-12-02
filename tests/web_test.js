@@ -7,7 +7,7 @@ const html = fs.readFileSync(path.join(__dirname, "..", "docs", "index.html"), "
 const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
 const modulo = { exports: {} };
 new Function("module", script)(modulo);
-const { Mundo, Agente, Maniqui, NIVELES, CEREBROS, vecinas, K } = modulo.exports;
+const { Mundo, Agente, Maniqui, Entrenamiento, NIVELES, CEREBROS, vecinas, K, N } = modulo.exports;
 
 function semilla(n) { let s = n >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
@@ -65,8 +65,8 @@ function maniquiPierde(nombre, n) {
   let pierde = 0;
   for (let s = 0; s < n; s++) {
     const az = semilla(1000 + s), m = new Mundo(s % 5, ["M", "K", "Z"], az, s % 3);
-    const c = [new Maniqui(az), new Agente(CEREBROS[nombre].q.slice(), 0.01, az), new Agente(CEREBROS[nombre].sarsa.slice(), 0.01, az)];
-    while (!m.terminado) { const t = m.turno; m.actuar(c[t].decidir(m, t)); }
+    const c = [new Maniqui(az), new Agente("q", CEREBROS[nombre].q, 0.01, 0.005, az), new Agente("sarsa", CEREBROS[nombre].sarsa, 0.01, 0.005, az)];
+    while (!m.terminado) { const t = m.turno; m.actuar(c[t].decidir(m, t, true)); }
     pierde += m.clasificacion()[0] !== 0;
   }
   return pierde;
@@ -74,4 +74,22 @@ function maniquiPierde(nombre, n) {
 const facil = maniquiPierde("Fácil", 200), dificil = maniquiPierde("Difícil", 200);
 console.log(`IA vence al maniquí: Fácil ${facil}/200, Difícil ${dificil}/200`);
 assert(dificil > facil, "Difícil debe superar a Fácil");
+// 5) el aprendizaje funciona en el navegador: pesos correctos tras entrenar
+{
+  const az = semilla(4), ent = new Entrenamiento(300, az);
+  for (let i = 0; i < 300; i++) ent.partida();
+  for (const tipo of ["q", "sarsa"]) {
+    const w = Object.fromEntries(ent.agentes[tipo].pesos.map((x, i) => [i, x]));
+    const cristal = w[5], llave = w[3], trampa = w[8];
+    assert(cristal === Math.max(...Object.values(w)), tipo + ": el cristal debe ser lo más valioso");
+    assert(cristal > llave && llave > 0 && trampa < 0, tipo + ": prioridades incorrectas");
+  }
+  assert.strictEqual(ent.agentes.q.pesos.length, N);
+  const q = new Agente("q", null, 0, 0.03, semilla(1)), s2 = new Agente("sarsa", null, 1, 0.03, semilla(1));
+  const m1 = new Mundo(0, ["A", "B", "C"], semilla(2)), m2 = new Mundo(0, ["A", "B", "C"], semilla(2));
+  q.decidir(m1, m1.turno); m1.comp[m1.turno].recompensa = 100; q.decidir(m1, m1.turno);
+  assert(q.pesos.some(w => w > 0), "debe aprender de una recompensa");
+  assert(m2 && s2);
+  console.log("aprendizaje en el navegador: cristal > llave > 0 y trampa < 0 (Q y SARSA)");
+}
 console.log("TODO OK");
