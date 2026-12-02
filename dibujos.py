@@ -56,9 +56,13 @@ def dibujar_cristal(c, cx, cy, escala=1.0):
                   font=(FUENTE_TITULO, -max(9, round(16 * escala))))
 
 
-def dibujar_personaje(c, cx, cy, escala=1.0):
-    """Dibuja el personaje (un marsupial naranja) con la etiqueta "agente"."""
-    c.delete("agente")
+def dibujar_personaje(c, cx, cy, escala=1.0, etiqueta="agente",
+                      piel="#f57c14", pelo="#d9381e", ropa="#2457c5"):
+    """Dibuja el personaje (un marsupial), por defecto naranja.
+
+    Reemplaza al dibujo anterior que tenga la misma etiqueta.
+    """
+    c.delete(etiqueta)
     if escala <= 0.05:
         return
     grosor = 2 if escala > 0.7 else 1
@@ -69,29 +73,28 @@ def dibujar_personaje(c, cx, cy, escala=1.0):
 
     def ovalo(coords, color, borde="#3b1c05"):
         c.create_oval(p(*coords), fill=color, outline=borde, width=grosor,
-                      tags="agente")
+                      tags=etiqueta)
 
     def poligono(coords, color, borde="#3b1c05"):
         c.create_polygon(p(*coords), fill=color, outline=borde, width=grosor,
-                         tags="agente")
+                         tags=etiqueta)
 
     def linea(coords):
         c.create_line(p(*coords), fill="#3b1c05", width=grosor + 1,
-                      tags="agente")
+                      tags=etiqueta)
 
-    naranja = "#f57c14"
     ovalo((-24, 30, -3, 42), "#d62f20")          # zapatos
     ovalo((3, 30, 24, 42), "#d62f20")
     poligono((-17, 14, 17, 14, 19, 33, 4, 33, 0, 25, -4, 33, -19, 33),
-             "#2457c5")                           # pantalón
-    ovalo((-17, -2, 17, 23), naranja)             # cuerpo
+             ropa)                                # pantalón
+    ovalo((-17, -2, 17, 23), piel)             # cuerpo
     ovalo((-34, 4, -18, 20), "#f4f4f4")           # guantes
     ovalo((18, 4, 34, 20), "#f4f4f4")
-    poligono((-17, -19, -33, -44, -5, -31), naranja)   # orejas
-    poligono((17, -19, 33, -44, 5, -31), naranja)
+    poligono((-17, -19, -33, -44, -5, -31), piel)   # orejas
+    poligono((17, -19, 33, -44, 5, -31), piel)
     poligono((-10, -28, -12, -47, -3, -37, 2, -52, 6, -36, 15, -44,
-              10, -27), "#d9381e")                # copete
-    ovalo((-24, -34, 24, 6), naranja)             # cabeza
+              10, -27), pelo)                # copete
+    ovalo((-24, -34, 24, 6), piel)             # cabeza
     ovalo((-17, -13, 17, 8), "#ffd49a", "")       # hocico
     ovalo((-14, -25, -1, -9), "white")            # ojos
     ovalo((1, -25, 14, -9), "white")
