@@ -56,6 +56,11 @@ def boton(padre, texto, accion, ancho=16):
 class PantallaInicio(tk.Frame):
     """Pregunta cómo será la grilla."""
 
+    TITULO = "¿DE CUÁNTO POR CUÁNTO?"
+    BOTON = "CREAR GRILLA Y ENTRENAR"
+    # último campo del formulario (cambia según el modo de juego)
+    EXTRA = ("episodios", "Episodios de entrenamiento")
+
     def __init__(self, raiz, al_crear, valores=None):
         super().__init__(raiz)
         self.al_crear = al_crear
@@ -63,17 +68,15 @@ class PantallaInicio(tk.Frame):
                            highlightthickness=0)
         lienzo.pack()
         dibujar_selva(lienzo, ANCHO, ALTO + 50, margen=200)
-        lienzo.create_text(ANCHO / 2 + 3, 63, text="¿DE CUÁNTO POR CUÁNTO?",
+        lienzo.create_text(ANCHO / 2 + 3, 63, text=self.TITULO,
                            fill="#4a1d00", font=(FUENTE_TITULO, -46))
-        lienzo.create_text(ANCHO / 2, 60, text="¿DE CUÁNTO POR CUÁNTO?",
+        lienzo.create_text(ANCHO / 2, 60, text=self.TITULO,
                            fill=BORDE, font=(FUENTE_TITULO, -46))
         dibujar_personaje(lienzo, 190, 340, 2.2)
 
         iniciales = valores or {
-            "columnas": "4", "filas": "4", "cantidad": "2",
-            "posiciones": OBSTACULOS_CLASICOS,
-            "monedas": str(MONEDAS_INICIALES),
-            "episodios": str(episodios_sugeridos(4, 4))}
+            "columnas": "4", "filas": "4",
+            "monedas": str(MONEDAS_INICIALES), **self.sugerencias(4, 4)}
         self.variables = {k: tk.StringVar(self, v) for k, v in iniciales.items()}
 
         caja = tk.Frame(lienzo, bg=PANEL, padx=30, pady=22,
@@ -84,7 +87,7 @@ class PantallaInicio(tk.Frame):
             ("posiciones", "Obstáculos ocultos en (vacío = al azar)"),
             ("cantidad", "Cantidad de obstáculos al azar"),
             ("monedas", "Monedas iniciales"),
-            ("episodios", "Episodios de entrenamiento"),
+            self.EXTRA,
         ]
         for fila, (clave, texto) in enumerate(campos):
             tk.Label(caja, text=texto, bg=PANEL, fg="white",
@@ -97,6 +100,8 @@ class PantallaInicio(tk.Frame):
                 valor = self.variables[clave].get()
                 campo = tk.Spinbox(caja, from_=2, to=MAXIMO_LADO, **opciones)
                 self.variables[clave].set(valor)
+            elif clave == self.EXTRA[0]:
+                campo = self.crear_campo_extra(caja, opciones)
             else:
                 campo = tk.Entry(caja, **opciones)
             campo.grid(row=fila, column=1, pady=6)
@@ -105,7 +110,7 @@ class PantallaInicio(tk.Frame):
                               font=(FUENTE, -14, "bold"), wraplength=440,
                               height=2)
         self.error.grid(row=len(campos), column=0, columnspan=2)
-        boton(caja, "CREAR GRILLA Y ENTRENAR", self.crear, 30).grid(
+        boton(caja, self.BOTON, self.crear, 30).grid(
             row=len(campos) + 1, column=0, columnspan=2, pady=(4, 0))
         lienzo.create_window(ANCHO / 2 + 80, 350, window=caja)
         lienzo.create_text(
@@ -117,6 +122,21 @@ class PantallaInicio(tk.Frame):
             self.variables[clave].trace_add("write", self.cambio_tamano)
         raiz.bind("<Return>", lambda _: self.crear())
 
+    def sugerencias(self, columnas, filas):
+        """Valores propuestos para un tamaño de grilla."""
+        clasica = (columnas, filas) == (4, 4)
+        return {
+            "posiciones": OBSTACULOS_CLASICOS if clasica else "",
+            "cantidad": "2" if clasica else str(int(columnas * filas * 0.15)),
+            "episodios": str(episodios_sugeridos(columnas, filas)),
+        }
+
+    def crear_campo_extra(self, caja, opciones):
+        return tk.Entry(caja, **opciones)
+
+    def leer_extra(self):
+        return self.numero("episodios", "Episodios", 10, 100000)
+
     def cambio_tamano(self, *_):
         """Al cambiar el tamaño, propone valores adecuados."""
         try:
@@ -126,11 +146,9 @@ class PantallaInicio(tk.Frame):
             return
         if not (2 <= columnas <= MAXIMO_LADO and 2 <= filas <= MAXIMO_LADO):
             return
-        clasica = (columnas, filas) == (4, 4)
-        self.variables["posiciones"].set(OBSTACULOS_CLASICOS if clasica else "")
-        self.variables["cantidad"].set(
-            "2" if clasica else str(int(columnas * filas * 0.15)))
-        self.variables["episodios"].set(str(episodios_sugeridos(columnas, filas)))
+        for clave, valor in self.sugerencias(columnas, filas).items():
+            if clave != "dificultad":   # la dificultad no depende del tamaño
+                self.variables[clave].set(valor)
 
     def numero(self, clave, nombre, minimo, maximo):
         try:
@@ -146,7 +164,7 @@ class PantallaInicio(tk.Frame):
             columnas = self.numero("columnas", "Columnas", 2, MAXIMO_LADO)
             filas = self.numero("filas", "Filas", 2, MAXIMO_LADO)
             monedas = self.numero("monedas", "Monedas", 1, 1000)
-            episodios = self.numero("episodios", "Episodios", 10, 100000)
+            extra = self.leer_extra()
             texto = self.variables["posiciones"].get().strip()
             if texto:
                 obstaculos = leer_posiciones(texto)
@@ -162,7 +180,7 @@ class PantallaInicio(tk.Frame):
             self.error.config(text=str(problema))
             return
         valores = {k: v.get() for k, v in self.variables.items()}
-        self.al_crear(entorno, episodios, valores)
+        self.al_crear(entorno, extra, valores)
 
 
 class PantallaEntrenamiento(tk.Frame):
