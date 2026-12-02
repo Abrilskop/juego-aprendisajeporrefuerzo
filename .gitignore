@@ -5,3 +5,6 @@ __pycache__/
 # Cerebros entrenados en este equipo
 arena/cerebros_propios.json
 arena/audio/
+
+# Pruebas
+.pytest_cache/
