@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batalla de las Gemas</title>
+<style>
+  :root{--fondo:#1f1235;--panel:#2d1a45;--naranja:#f5a623;--rosa:#ff5c7a;--violeta:#a78bfa;--texto:#fff6e8}
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(#1f1235,#3a1a3a);color:var(--texto);font-family:Calibri,"Segoe UI",Arial,sans-serif;min-height:100vh}
+  h1{font-family:Impact,Cambria,serif;color:var(--naranja);text-align:center;margin:10px 0 2px;letter-spacing:1px;text-shadow:2px 2px #000;font-size:clamp(26px,5vw,44px)}
+  .sub{text-align:center;color:#ffd990;margin:0 0 10px;font-size:14px}
+  #app{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;padding:0 10px 20px}
+  #izq{flex:0 1 640px;min-width:300px}
+  canvas{width:100%;height:auto;border:3px solid var(--naranja);border-radius:8px;background:#000;display:block;touch-action:manipulation}
+  #der{flex:1 1 280px;max-width:380px;display:flex;flex-direction:column;gap:8px}
+  .caja{background:var(--panel);border:2px solid #5a3a7a;border-radius:8px;padding:8px 10px;font-size:14px}
+  .jug{display:flex;justify-content:space-between;align-items:baseline}
+  .jug b{font-size:18px}
+  .tu b{color:var(--naranja)}.kira b{color:var(--rosa)}.zed b{color:var(--violeta)}
+  .activo{box-shadow:0 0 0 3px #fff8}
+  .monedas{font-size:20px;font-weight:bold;color:#ffd35c}
+  h3{margin:0 0 4px;font-size:13px;color:var(--naranja);text-transform:uppercase}
+  #log,#mente{font-size:13px;line-height:1.35;min-height:64px}
+  button,select{font:inherit;border-radius:8px;border:0;padding:8px 12px;background:var(--naranja);color:#2a1b3d;font-weight:bold;cursor:pointer}
+  button.sec{background:#5a3a7a;color:#fff}
+  #pad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  #pad button{padding:12px 0;font-size:16px}
+  #velo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #cubre{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:5;padding:12px}
+  #cubre .tarjeta{background:var(--panel);border:3px solid var(--naranja);border-radius:12px;max-width:520px;padding:18px 22px;text-align:center}
+  #cubre h2{font-family:Impact,Cambria,serif;color:var(--naranja);margin:0 0 8px;font-size:30px}
+  #cubre p{margin:6px 0;font-size:15px;text-align:left}
+  .centro{text-align:center}
+  #cubre p.centro{text-align:center}
+  a{color:#ffd990}
+  kbd{background:#0006;border-radius:4px;padding:0 5px}
+</style>
+</head>
+<body>
+<h1>BATALLA DE LAS GEMAS</h1>
+<p class="sub">Tú contra dos IA que aprenden por refuerzo · <a href="https://github.com/Abrilskop/juego-aprendisajeporrefuerzo" target="_blank" rel="noopener">código</a> · <a href="DOCUMENTACION.pdf" target="_blank">documentación</a> · <a href="Batalla_de_las_Gemas.pdf" target="_blank">presentación</a></p>
+<div id="app">
+  <div id="izq">
+    <canvas id="lienzo" width="640" height="640"></canvas>
+    <div class="caja centro" id="estado" style="margin-top:8px">Cargando…</div>
+  </div>
+  <div id="der">
+    <div class="caja jug tu" id="p0"></div>
+    <div class="caja jug kira" id="p1"></div>
+    <div class="caja jug zed" id="p2"></div>
+    <div class="caja"><h3>Qué pasó</h3><div id="log"></div></div>
+    <div class="caja"><h3>Mente de la IA</h3><div id="mente">Aquí verás por qué decide así.</div></div>
+    <div class="caja">
+      <div id="pad">
+        <button class="sec" id="bSalto" title="Saltar (Mayús o J)">⤴ Salto</button>
+        <button id="bU">▲</button>
+        <button class="sec" id="bGiro" title="Girar (Espacio)">🌀 Giro</button>
+        <button class="sec" id="bEsp" title="Esperar (E)">⏳ Esperar</button><span></span>
+        <button id="bL">◀</button><button id="bD">▼</button><button id="bR">▶</button><span></span><span></span>
+      </div>
+      <div class="centro" style="margin-top:6px;font-size:12px;color:#ffd990">Flechas/WASD mover · <kbd>Mayús</kbd>/<kbd>J</kbd> saltar · <kbd>Espacio</kbd> girar · <kbd>E</kbd> esperar · clic en una casilla</div>
+    </div>
+    <div class="caja" id="velo">
+      <label>Velocidad IA <select id="velocidad"><option value="700">Normal</option><option value="350" selected>Rápida</option><option value="120">Muy rápida</option></select></label>
+      <button class="sec" id="bMenu">Menú</button>
+    </div>
+  </div>
+</div>
+<div id="cubre"><div class="tarjeta" id="tarjeta"></div></div>
+
+<script>
+/* ===========================================================
+   Batalla de las Gemas (versión web)
+   Port fiel de arena/mundo.py y arena/ia.py. Las IA usan los pesos
+   entrenados en Python (cerebros.json) y no siguen aprendiendo en la web.
+   =========================================================== */
+const CEREBROS = {"F\u00e1cil": {"partidas": 5, "q": [0.012766807950976875, 0.04277851849651683, 0.023880611344651706, 0.03615772354558107, -0.0012412010997245693, 0.08542744030836466, 0.11076933394562657, 0.03924887486905727, -0.08183416043174614, 0.07680999336012898, 0.0, 0.0, -0.002118838091254229, 0.04365334425766305, 0.0, -0.00022646664064171658, -0.0698609395190544], "sarsa": [-0.1452369346402606, 0.03138013568158183, 0.02894027214668918, 0.0, 0.0012160607543200623, 0.0, 0.017665844982251846, 0.038442041637610676, -0.04405805872267238, -0.036228026277397275, 0.0, 0.0, -0.011654824020198282, 0.0, -0.00991351923328458, -0.017715809307217712, -0.04751722020742389]}, "Normal": {"partidas": 400, "q": [0.09866902908676707, 0.20285513910200917, 0.33963404045695694, 0.409084133863845, 0.09991663704999489, 1.2392467041165214, 0.06957144810777124, -0.007404572097893167, -0.3220435093598851, -0.11786472492857777, 0.1864853154146652, 0.33376180936164057, -0.0394746968069095, -0.24191819255237146, -0.04395591047209543, -0.045048718201469114, -0.042633544613959136], "sarsa": [-0.13660611509983725, 0.16704177661552494, 0.3207068806414032, 0.41424362793134467, 0.194637793272595, 1.4651227957586757, 0.09787354088515791, 0.053764955636520485, -0.3604265625456202, -0.07353636896309411, 0.14379381687720919, 0.2206064869718789, -0.04364185844500248, -0.17649982037436646, -0.1141354947016637, -0.03379505419684875, -0.03087758727461836]}, "Dif\u00edcil": {"partidas": 2000, "q": [0.0828574724224371, 0.22246628959294384, 0.3672715641238334, 0.4717527489696796, 0.17372355073557075, 1.3894835441801938, 0.11631694702011881, 0.034357686397738736, -0.4071899481903312, -0.05587879815253207, 0.18810069056780793, 0.4397969092589414, -0.06750611033213408, -0.23389491888949143, -0.11833891961719903, -0.04691084271344898, -0.06966482765815195], "sarsa": [0.034773062049623556, 0.2313704036188545, 0.3545988612108586, 0.46888718654504313, 0.1841652930662712, 1.5086325987674483, 0.1155896861198288, 0.028189075695526526, -0.41692226641061236, -0.05401211190751951, 0.1978790820103058, 0.3804458422253835, -0.0500071256762314, -0.24750569790707982, -0.14597330052110108, -0.037764008750091026, -0.054491381684500365]}};
+
+const DIR = {arriba:[0,-1], abajo:[0,1], izquierda:[-1,0], derecha:[1,0]};
+const MOVS = Object.keys(DIR);
+const SALTOS = MOVS.map(d => "salto_" + d);
+const ACCIONES = [...MOVS, ...SALTOS, "giro", "esperar"];
+const MONEDAS_INICIALES = 50;
+const COSTO = {mover:-1, salto:-3, giro:-2, esperar:-1};
+const PREMIO = {fruta:10, caja:20, llave:15, cristal:100};
+const CASTIGO_TRAMPA = -50, ROBO_GIRO = 15, RECARGA = 3;
+const NIVELES = [
+  {nombre:"Playa Naranja",tam:7,rocas:4,trampas:4,frutas:8,cajas:3,mascaras:1,llaves:2,rondas:40,tema:"playa"},
+  {nombre:"Selva Perdida",tam:9,rocas:9,trampas:8,frutas:11,cajas:4,mascaras:2,llaves:2,rondas:50,tema:"selva"},
+  {nombre:"Templo Antiguo",tam:9,rocas:14,trampas:11,frutas:11,cajas:6,mascaras:2,llaves:2,rondas:55,tema:"templo"},
+  {nombre:"Cueva Volcánica",tam:11,rocas:18,trampas:17,frutas:15,cajas:7,mascaras:3,llaves:2,rondas:65,tema:"volcan"},
+  {nombre:"Fortaleza Final",tam:11,rocas:22,trampas:22,frutas:16,cajas:8,mascaras:3,llaves:1,rondas:75,tema:"fortaleza"},
+];
+const EXPLORACION = {"Fácil":0.15, "Normal":0.06, "Difícil":0.01};
+
+const K = p => p[0] + "," + p[1];
+const P = k => k.split(",").map(Number);
+const sumar = (a, b, v = 1) => [a[0] + b[0]*v, a[1] + b[1]*v];
+const vecinas = (a, b) => (a[0] !== b[0] || a[1] !== b[1]) && Math.abs(a[0]-b[0]) <= 1 && Math.abs(a[1]-b[1]) <= 1;
+const mismo = (a, b) => a[0] === b[0] && a[1] === b[1];
+const elegir = (az, lista) => lista[Math.floor(az() * lista.length)];
+function muestra(az, lista, n) {
+  const c = lista.slice();
+  for (let i = 0; i < n; i++) { const j = i + Math.floor(az() * (c.length - i)); [c[i], c[j]] = [c[j], c[i]]; }
+  return c.slice(0, n);
+}
+
+class Mundo {
+  constructor(nivel, nombres = ["TÚ","KIRA","ZED"], az = Math.random, primero = 0) {
+    this.numero = nivel; this.nivel = NIVELES[nivel]; this.tam = this.nivel.tam; this.az = az;
+    const n = this.tam;
+    this.cristal = [Math.floor(n/2), Math.floor(n/2)];
+    const esquinas = [[0,n-1],[0,0],[n-1,n-1]];
+    this.comp = nombres.map((nombre, i) => ({nombre, inicio:esquinas[i], pos:esquinas[i].slice(), monedas:MONEDAS_INICIALES,
+      llave:false, mascara:false, aturdido:0, recargaGiro:0, recargaSalto:0, recompensa:0, caidas:0, golpes:0, frutas:0}));
+    this._generar();
+    this.ronda = 1; this.orden = [0,1,2].map(i => (primero + i) % 3); this.indice = 0;
+    this.terminado = false; this.capturo = null;
+    this.seguras = new Set(this.comp.map(c => K(c.inicio)));
+    this.reveladas = new Set();
+  }
+  dentro(c) { return c[0] >= 0 && c[0] < this.tam && c[1] >= 0 && c[1] < this.tam; }
+  _alcanzables(origen, bloq) {
+    const vistos = new Set([K(origen)]); const cola = [origen];
+    while (cola.length) {
+      const a = cola.shift();
+      for (const d of Object.values(DIR)) {
+        const o = sumar(a, d), k = K(o);
+        if (this.dentro(o) && !vistos.has(k) && !bloq.has(k)) { vistos.add(k); cola.push(o); }
+      }
+    }
+    return vistos;
+  }
+  _generar() {
+    const cfg = this.nivel, n = this.tam;
+    const inicios = this.comp.map(c => c.inicio);
+    const cas = []; for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) cas.push([x,y]);
+    const libres = cas.filter(c => !mismo(c, this.cristal) && !inicios.some(i => mismo(i, c)));
+    const despejadas = libres.filter(c => inicios.every(i => Math.abs(c[0]-i[0]) + Math.abs(c[1]-i[1]) > 1));
+    let rocas, trampas, zona, utiles; const botin = cfg.frutas + cfg.cajas + cfg.mascaras + cfg.llaves;
+    for (;;) {
+      const pel = muestra(this.az, despejadas, cfg.rocas + cfg.trampas);
+      rocas = new Set(pel.slice(0, cfg.rocas).map(K)); trampas = new Set(pel.slice(cfg.rocas).map(K));
+      zona = this._alcanzables(inicios[0], new Set([...rocas, ...trampas]));
+      if (zona.has(K(this.cristal)) && inicios.every(i => zona.has(K(i)))) {
+        utiles = libres.filter(c => zona.has(K(c)));
+        if (utiles.length >= botin) break;
+      }
+    }
+    this.rocas = rocas; this.trampas = trampas; this.zona = zona;
+    const el = muestra(this.az, utiles, botin).map(K); let t = 0;
+    const toma = q => { const s = new Set(); for (let i = 0; i < q; i++) s.add(el[t++]); return s; };
+    this.frutas = toma(cfg.frutas); this.cajas = toma(cfg.cajas); this.mascaras = toma(cfg.mascaras); this.llaves = toma(cfg.llaves);
+  }
+  _casillaLibre() {
+    const ocup = new Set([...this.comp.map(c => K(c.pos)), ...this.comp.map(c => K(c.inicio)),
+      ...this.frutas, ...this.cajas, ...this.mascaras, ...this.llaves, K(this.cristal)]);
+    const op = [...this.zona].filter(k => !ocup.has(k)).sort();
+    return op.length ? P(elegir(this.az, op)) : null;
+  }
+  get turno() { return this.orden[this.indice]; }
+  ocupante(c, excepto = -1) { for (let i = 0; i < 3; i++) if (i !== excepto && mismo(this.comp[i].pos, c)) return i; return null; }
+  destino(i, a) {
+    const c = this.comp[i];
+    if (DIR[a]) return sumar(c.pos, DIR[a]);
+    if (a.startsWith("salto_")) return sumar(c.pos, DIR[a.slice(6)], 2);
+    return c.pos;
+  }
+  esValida(i, a) {
+    const c = this.comp[i];
+    if (a === "esperar") return true;
+    if (a === "giro") return c.recargaGiro === 0;
+    if (a.startsWith("salto_") && c.recargaSalto) return false;
+    const d = this.destino(i, a);
+    return this.dentro(d) && !this.rocas.has(K(d)) && this.ocupante(d, i) === null && (!mismo(d, this.cristal) || c.llave);
+  }
+  accionesValidas(i) { return ACCIONES.filter(a => this.esValida(i, a)); }
+  clasificacion() {
+    return [0,1,2].sort((a, b) => (this.comp[b].monedas - this.comp[a].monedas) || ((this.capturo !== a) - (this.capturo !== b)));
+  }
+  cobrar(c, q) { c.recompensa += q; c.monedas = Math.max(0, c.monedas + q); }
+  actuar(a) {
+    if (this.terminado) throw new Error("El nivel ya terminó");
+    const i = this.turno; if (!this.esValida(i, a)) throw new Error("Acción no permitida: " + a);
+    const c = this.comp[i], s = [];
+    if (a === "giro") { this._girar(i, s); c.recargaGiro = RECARGA + 1; }
+    else if (a === "esperar") { this.cobrar(c, COSTO.esperar); s.push({tipo:"esperar", quien:i, a:c.pos}); }
+    else {
+      const salto = a.startsWith("salto_"), origen = c.pos; c.pos = this.destino(i, a);
+      this.cobrar(c, salto ? COSTO.salto : COSTO.mover);
+      if (salto) c.recargaSalto = RECARGA + 1;
+      s.push({tipo:salto ? "salto" : "mover", quien:i, de:origen, a:c.pos});
+      this._llegar(i, s);
+    }
+    this._pasarTurno(s); return s;
+  }
+  _llegar(i, s) {
+    const c = this.comp[i], cas = c.pos, k = K(cas);
+    const nota = (tipo, monedas = 0) => s.push({tipo, quien:i, a:cas, monedas});
+    if (this.trampas.has(k)) {
+      this.reveladas.add(k);
+      if (c.mascara) { c.mascara = false; nota("escudo"); return; }
+      c.caidas++; this.cobrar(c, CASTIGO_TRAMPA); nota("caida", CASTIGO_TRAMPA);
+      if (c.llave) { c.llave = false; this._reponerLlave(); }
+      c.pos = this._reaparicion(i); s.push({tipo:"reaparece", quien:i, a:c.pos}); return;
+    }
+    this.seguras.add(k);
+    if (this.frutas.delete(k)) { c.frutas++; this.cobrar(c, PREMIO.fruta); nota("fruta", PREMIO.fruta); }
+    if (this.cajas.delete(k)) { this.cobrar(c, PREMIO.caja); nota("caja", PREMIO.caja); }
+    if (this.mascaras.has(k) && !c.mascara) { this.mascaras.delete(k); c.mascara = true; nota("mascara"); }
+    if (this.llaves.has(k) && !c.llave) { this.llaves.delete(k); c.llave = true; this.cobrar(c, PREMIO.llave); nota("llave", PREMIO.llave); }
+    if (mismo(cas, this.cristal) && c.llave) { this.cobrar(c, PREMIO.cristal); this.capturo = i; this.terminado = true; nota("cristal", PREMIO.cristal); }
+  }
+  _girar(i, s) {
+    const c = this.comp[i];
+    this.cobrar(c, COSTO.giro); s.push({tipo:"giro", quien:i, a:c.pos});
+    for (const k of [...this.cajas].sort()) if (vecinas(c.pos, P(k))) {
+      this.cajas.delete(k); this.cobrar(c, PREMIO.caja); s.push({tipo:"caja", quien:i, a:P(k), monedas:PREMIO.caja});
+    }
+    this.comp.forEach((r, j) => {
+      if (j === i || !vecinas(c.pos, r.pos)) return;
+      if (r.mascara) { r.mascara = false; s.push({tipo:"escudo", quien:j, a:r.pos}); return; }
+      const botin = Math.min(ROBO_GIRO, r.monedas);
+      this.cobrar(r, -ROBO_GIRO); this.cobrar(c, botin); c.golpes++; r.aturdido = 1;
+      s.push({tipo:"golpe", quien:i, victima:j, a:r.pos, monedas:botin});
+      if (r.llave) {
+        r.llave = false;
+        if (c.llave) this._reponerLlave();
+        else { c.llave = true; s.push({tipo:"robo_llave", quien:i, victima:j, a:c.pos}); }
+      }
+    });
+  }
+  _reponerLlave() { const c = this._casillaLibre(); if (c) this.llaves.add(K(c)); }
+  _reaparicion(i) {
+    const cola = [this.comp[i].inicio], vistos = new Set([K(cola[0])]);
+    while (cola.length) {
+      const c = cola.shift();
+      if (this.ocupante(c, i) === null && !this.trampas.has(K(c))) return c;
+      for (const d of Object.values(DIR)) {
+        const o = sumar(c, d), k = K(o);
+        if (this.dentro(o) && !vistos.has(k) && !this.rocas.has(k)) { vistos.add(k); cola.push(o); }
+      }
+    }
+    return this.comp[i].inicio;
+  }
+  _pasarTurno(s) {
+    while (!this.terminado) {
+      this.indice = (this.indice + 1) % 3;
+      if (this.indice === 0) {
+        this.ronda++;
+        if (this.ronda > this.nivel.rondas) { this.ronda = this.nivel.rondas; this.terminado = true; break; }
+        if (this.ronda % 6 === 0) for (let n = 0; n < 2; n++) { const c = this._casillaLibre(); if (c) this.frutas.add(K(c)); }
+      }
+      const c = this.comp[this.turno];
+      c.recargaGiro = Math.max(0, c.recargaGiro - 1); c.recargaSalto = Math.max(0, c.recargaSalto - 1);
+      if (!c.aturdido) return;
+      c.aturdido--; s.push({tipo:"aturdido", quien:this.turno, a:c.pos});
+    }
+    s.push({tipo:"fin", quien:this.clasificacion()[0], a:this.cristal});
+  }
+}
+
+/* ---------------- IA: aproximación lineal Q(s,a)=w·f(s,a) ---------------- */
+const CARACT = [["sesgo","Valor base"],["fruta","Comer una fruta"],["caja","Romper cajas"],["llave","Tomar la llave"],
+  ["mascara","Tomar la máscara"],["cristal","Tomar el cristal"],["objetivo","Acercarse al objetivo"],["botin","Acercarse a monedas"],
+  ["trampa","Pisar trampa conocida"],["riesgo","Pisar casilla desconocida"],["golpe","Golpear a un rival"],["robo","Robar la llave"],
+  ["aire","Girar sin acertar"],["peligro_llave","Quedar expuesto con llave"],["peligro","Quedar junto a un rival"],
+  ["esperar","Quedarse quieto"],["salto","Saltar"]];
+const NOMBRE_ACCION = {arriba:"ir arriba",abajo:"ir abajo",izquierda:"ir a la izquierda",derecha:"ir a la derecha",
+  salto_arriba:"saltar arriba",salto_abajo:"saltar abajo",salto_izquierda:"saltar a la izquierda",salto_derecha:"saltar a la derecha",
+  giro:"girar y atacar",esperar:"esperar"};
+
+function distancias(m, metas) {
+  const dist = new Map(metas.map(k => [k, 0])); const cola = metas.map(P);
+  while (cola.length) {
+    const a = cola.shift(), da = dist.get(K(a));
+    for (const d of Object.values(DIR)) {
+      const o = sumar(a, d), k = K(o);
+      if (m.dentro(o) && !dist.has(k) && !m.rocas.has(k) && !m.reveladas.has(k)) { dist.set(k, da + 1); cola.push(o); }
+    }
+  }
+  return dist;
+}
+class Vista {
+  constructor(m, i) {
+    this.m = m; this.i = i; const yo = m.comp[i];
+    this.rivales = m.comp.filter((_, j) => j !== i);
+    const metas = yo.llave ? [K(m.cristal)] : [...m.llaves, ...this.rivales.filter(r => r.llave).map(r => K(r.pos))];
+    this.lejos = 2 * m.tam; this.objetivo = distancias(m, metas);
+    const botin = [...m.frutas, ...m.cajas]; if (!yo.mascara) botin.push(...m.mascaras);
+    this.botin = distancias(m, botin);
+  }
+  caracteristicas(a) {
+    const m = this.m, yo = m.comp[this.i], f = {}; CARACT.forEach(([k]) => f[k] = 0); f.sesgo = 1;
+    const dest = m.destino(this.i, a), seMueve = !mismo(dest, yo.pos), kd = K(dest);
+    if (seMueve) {
+      const trampa = m.reveladas.has(kd);
+      if (trampa && !yo.mascara) f.trampa = 1;
+      else if (!trampa && !m.seguras.has(kd) && !yo.mascara) f.riesgo = 1;
+      if (!trampa) {
+        f.fruta = +m.frutas.has(kd); f.caja = +m.cajas.has(kd); f.llave = +(m.llaves.has(kd) && !yo.llave);
+        f.mascara = +(m.mascaras.has(kd) && !yo.mascara); f.cristal = +(mismo(dest, m.cristal) && yo.llave);
+      }
+      for (const [clave, dist] of [["objetivo", this.objetivo], ["botin", this.botin]]) {
+        const antes = dist.has(K(yo.pos)) ? dist.get(K(yo.pos)) : this.lejos;
+        const despues = dist.has(kd) ? dist.get(kd) : this.lejos;
+        f[clave] = Math.max(-2, Math.min(2, antes - despues)) / 2;
+      }
+    }
+    if (a === "giro") {
+      const gol = this.rivales.filter(r => vecinas(yo.pos, r.pos) && !r.mascara);
+      const cajas = [...m.cajas].filter(c => vecinas(yo.pos, P(c))).length;
+      f.golpe = gol.length / 2; f.robo = +(!yo.llave && gol.some(r => r.llave));
+      f.caja = Math.min(1, cajas * PREMIO.caja / 40);
+      if (!gol.length && !cajas) f.aire = 1;
+    }
+    const amenaza = this.rivales.some(r => vecinas(dest, r.pos) && r.recargaGiro <= 1 && !r.aturdido);
+    if (amenaza && !yo.mascara && a !== "giro") {
+      const conLlave = yo.llave || m.llaves.has(kd);
+      f[conLlave ? "peligro_llave" : "peligro"] = 1;
+    }
+    f.esperar = +(a === "esperar"); f.salto = +a.startsWith("salto_");
+    return CARACT.map(([k]) => f[k]);
+  }
+}
+class Agente {
+  constructor(pesos, epsilon, az = Math.random) { this.pesos = pesos; this.epsilon = epsilon; this.az = az; this.pensamiento = []; this.motivos = []; }
+  valor(f) { return f.reduce((s, x, i) => s + x * this.pesos[i], 0); }
+  decidir(m, i) {
+    const v = new Vista(m, i), validas = m.accionesValidas(i);
+    const ops = {}; validas.forEach(a => ops[a] = v.caracteristicas(a));
+    const val = {}; validas.forEach(a => val[a] = this.valor(ops[a]));
+    const mejor = Math.max(...Object.values(val));
+    const accion = this.az() < this.epsilon ? elegir(this.az, validas) : elegir(this.az, validas.filter(a => val[a] >= mejor - 1e-9));
+    this.pensamiento = Object.entries(val).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    this.motivos = CARACT.slice(1).map(([, t], j) => [t, this.pesos[j+1] * ops[accion][j+1], ops[accion][j+1]])
+      .filter(x => x[2]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3);
+    return accion;
+  }
+}
+class Maniqui {
+  constructor(az = Math.random, descuido = 0.25) { this.az = az; this.descuido = descuido; }
+  decidir(m, i) {
+    const validas = m.accionesValidas(i);
+    if (this.az() < this.descuido) return elegir(this.az, validas);
+    const pref = {fruta:1,caja:1,llave:2,mascara:.5,cristal:9,objetivo:.8,botin:.5,trampa:-5,riesgo:-.1,golpe:1.5,robo:2,aire:-1,peligro_llave:-.5,esperar:-.5,salto:-.2};
+    const v = new Vista(m, i);
+    const nota = a => v.caracteristicas(a).reduce((s, x, j) => s + (pref[CARACT[j][0]] || 0) * x, 0) + this.az() * .05;
+    return validas.reduce((b, a) => nota(a) > nota(b) ? a : b);
+  }
+}
+
+if (typeof module !== "undefined") module.exports = {Mundo, Agente, Maniqui, NIVELES, ACCIONES, CEREBROS, vecinas, K};
+
+/* =========================== INTERFAZ =========================== */
+if (typeof document !== "undefined") (function () {
+  const $ = id => document.getElementById(id);
+  const lienzo = $("lienzo"), g = lienzo.getContext("2d"), LADO = 640;
+  const TEMAS = {playa:["#f2d58a","#e8c36a","#1f7fb5"], selva:["#7fbf6a","#6aad58","#2d5a2b"], templo:["#c9b58a","#b9a276","#4a3b5c"],
+    volcan:["#6b5a5a","#5a4a4a","#8b1a0a"], fortaleza:["#8e9bb0","#7c8aa0","#222a40"]};
+  const COLOR = ["#f5a623", "#ff5c7a", "#a78bfa"], CARA = ["🦊", "🐱", "🦄"];
+  const NOMBRES = ["TÚ", "KIRA", "ZED"], ROL = ["Jugador", "Q-learning", "SARSA"];
+  const FUENTE = "'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif";
+  let dificultad = "Normal", numero = 0, mundo, agentes, totales = [0, 0, 0], victorias = [0, 0, 0];
+  let estado = "menu", modoSalto = false, ocupado = false, flotantes = [], registro = [];
+
+  const velocidad = () => +$("velocidad").value;
+  function nuevoNivel() {
+    mundo = new Mundo(numero, NOMBRES, Math.random, numero % 3);
+    const c = CEREBROS[dificultad], e = EXPLORACION[dificultad];
+    agentes = {1: new Agente(c.q.slice(), e), 2: new Agente(c.sarsa.slice(), e)};
+    registro = []; flotantes = []; $("mente").textContent = "Aquí verás por qué decide así."; estado = "jugando"; ocupado = false;
+    log("Nivel " + (numero + 1) + ": " + mundo.nivel.nombre); siguiente();
+  }
+  function log(t) { registro.unshift(t); registro = registro.slice(0, 7); $("log").innerHTML = registro.map(x => "• " + x).join("<br>"); }
+  function contar(s) {
+    const cel = LADO / mundo.tam;
+    for (const x of s) {
+      const f = (txt, a, color) => flotantes.push({t:txt, x:(a[0] + .5) * cel, y:(a[1] + .3) * cel, v:0, color:color || "#ffe27a"});
+      const n = NOMBRES[x.quien];
+      switch (x.tipo) {
+        case "fruta": log(`${n}: fruta +10`); f("+10", x.a); break;
+        case "caja": log(`${n}: caja +20`); f("+20", x.a); break;
+        case "llave": log(`${n} consigue la llave`); f("🔑", x.a); break;
+        case "mascara": log(`${n} toma la máscara`); f("🎭", x.a); break;
+        case "caida": log(`${n} cae en una trampa −50`); f("−50", x.a, "#ff7a7a"); break;
+        case "escudo": log(`La máscara de ${n} lo salva`); f("🛡", x.a); break;
+        case "giro": log(`${n} ataca con un giro`); break;
+        case "golpe": log(`${n} golpea a ${NOMBRES[x.victima]} y le quita ${x.monedas}`); f("−15", x.a, "#ff7a7a"); break;
+        case "robo_llave": log(`${n} roba la llave a ${NOMBRES[x.victima]}`); break;
+        case "aturdido": log(`${n} pierde el turno`); break;
+        case "cristal": log(`¡${n} toma el cristal! +100`); f("+100", x.a); break;
+      }
+    }
+  }
+  function panel() {
+    for (let i = 0; i < 3; i++) {
+      const c = mundo.comp[i], el = $("p" + i);
+      el.className = "caja jug " + ["tu", "kira", "zed"][i] + (mundo.turno === i && !mundo.terminado ? " activo" : "");
+      el.innerHTML = `<div><b>${CARA[i]} ${NOMBRES[i]}</b><div class="monedas">${c.monedas} 🪙</div>
+        <small>${c.llave ? "🔑 " : ""}${c.mascara ? "🎭 " : ""}Giro: ${c.recargaGiro ? "en " + c.recargaGiro : "listo"} · Salto: ${c.recargaSalto ? "en " + c.recargaSalto : "listo"}</small></div>
+        <div style="text-align:right"><small>${ROL[i]}</small><br><small>Campaña: ${totales[i]}</small></div>`;
+    }
+    $("estado").textContent = mundo.terminado ? "Nivel terminado" :
+      `Nivel ${numero + 1} · ${mundo.nivel.nombre} · Ronda ${mundo.ronda}/${mundo.nivel.rondas} · ` + (mundo.turno === 0 ? "¡Tu turno!" : "Juega " + NOMBRES[mundo.turno] + "…");
+    $("bSalto").style.outline = modoSalto ? "3px solid #fff" : "none";
+  }
+  function siguiente() {
+    panel(); dibujar();
+    if (mundo.terminado) return finNivel();
+    if (mundo.turno === 0) { ocupado = false; return; }
+    ocupado = true;
+    const nivelActual = mundo;
+    setTimeout(() => {
+      if (estado !== "jugando" || mundo !== nivelActual) return;
+      const i = mundo.turno, ag = agentes[i], a = ag.decidir(mundo, i);
+      $("mente").innerHTML = `<b>${NOMBRES[i]}</b> decide: ${NOMBRE_ACCION[a]}<br>Mejores opciones (valor Q):<br>` +
+        ag.pensamiento.map(([x, v]) => `${NOMBRE_ACCION[x]}: ${v >= 0 ? "+" : ""}${v.toFixed(2)}`).join("<br>") +
+        `<br><i>Por qué: ${ag.motivos.map(([t, v]) => t.toLowerCase() + " " + (v >= 0 ? "+" : "") + v.toFixed(2)).join("; ") || "sin motivo claro"}</i>`;
+      contar(mundo.actuar(a)); siguiente();
+    }, velocidad());
+  }
+  function intentar(a) {
+    if (estado !== "jugando" || ocupado || mundo.terminado || mundo.turno !== 0) return;
+    if (!mundo.esValida(0, a)) { $("estado").textContent = "Jugada no permitida"; return; }
+    modoSalto = false; contar(mundo.actuar(a)); siguiente();
+  }
+  const mover = d => intentar(modoSalto ? "salto_" + d : d);
+  function finNivel() {
+    estado = "fin"; const cl = mundo.clasificacion(); victorias[cl[0]]++;
+    mundo.comp.forEach((c, i) => totales[i] += c.monedas);
+    panel();
+    const ultimo = numero === NIVELES.length - 1;
+    const quien = mundo.capturo !== null ? `${NOMBRES[mundo.capturo]} tomó el cristal` : "Se acabaron las rondas";
+    let h = `<h2>${cl[0] === 0 ? "¡GANASTE EL NIVEL!" : "Nivel para " + NOMBRES[cl[0]]}</h2><p class="centro">${quien}</p>` +
+      cl.map((i, p) => `<p class="centro"><b>${p + 1}. ${NOMBRES[i]}</b>: ${mundo.comp[i].monedas} monedas (total ${totales[i]})</p>`).join("");
+    if (ultimo) {
+      const fin = [0, 1, 2].sort((a, b) => totales[b] - totales[a]);
+      h = `<h2>${fin[0] === 0 ? "¡ERES EL CAMPEÓN!" : "Campeón: " + NOMBRES[fin[0]]}</h2>` +
+        fin.map((i, p) => `<p class="centro"><b>${p + 1}. ${NOMBRES[i]}</b>: ${totales[i]} monedas · ${victorias[i]} niveles</p>`).join("") +
+        `<p class="centro"><button id="bOtra">Volver al menú</button></p>`;
+    } else h += `<p class="centro"><button id="bSig">Siguiente nivel ▶</button></p>`;
+    mostrar(h);
+    if ($("bSig")) $("bSig").onclick = () => { ocultar(); numero++; nuevoNivel(); };
+    if ($("bOtra")) $("bOtra").onclick = menu;
+  }
+  const mostrar = h => { $("tarjeta").innerHTML = h; $("cubre").style.display = "flex"; };
+  const ocultar = () => { $("cubre").style.display = "none"; };
+  function menu() {
+    estado = "menu"; ocupado = true; totales = [0, 0, 0]; victorias = [0, 0, 0]; numero = 0;
+    mundo = new Mundo(0, NOMBRES, Math.random, 0); $("log").innerHTML = ""; panel(); dibujar();
+    mostrar(`<h2>BATALLA DE LAS GEMAS</h2>
+      <p>• 5 niveles. Gana quien junte más monedas.</p>
+      <p>• Toma una <b>LLAVE</b> 🔑 (+15) y llévala al <b>CRISTAL</b> 💎 del centro (+100): termina el nivel.</p>
+      <p>• Fruta 🍎 +10 · Caja 📦 +20 · Cada movimiento cuesta monedas.</p>
+      <p>• Trampas ocultas: −50, pierdes la llave y vuelves a tu salida. La máscara 🎭 te salva una vez.</p>
+      <p>• <b>Giro</b>: golpea a quien esté al lado (robas monedas y la llave). <b>Salto</b>: 2 casillas por encima de rocas y trampas.</p>
+      <p class="centro">Dificultad (cuánto entrenó la IA):
+        <select id="dif"><option>Fácil</option><option selected>Normal</option><option>Difícil</option></select></p>
+      <p class="centro"><button id="bJugar">¡Jugar!</button></p>`);
+    $("bJugar").onclick = () => { dificultad = $("dif").value; ocultar(); nuevoNivel(); };
+  }
+
+  /* ---- dibujo ---- */
+  function dibujar() {
+    if (!mundo) return;
+    const n = mundo.tam, cel = LADO / n, t = TEMAS[mundo.nivel.tema];
+    g.fillStyle = t[2]; g.fillRect(0, 0, LADO, LADO);
+    g.textAlign = "center"; g.textBaseline = "middle";
+    const emoji = (e, x, y, esc = 1) => { g.font = Math.floor(cel * .62 * esc) + "px " + FUENTE; g.fillStyle = "#000"; g.fillText(e, (x + .5) * cel, (y + .53) * cel); };
+    for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) {
+      g.fillStyle = (x + y) % 2 ? t[0] : t[1]; g.fillRect(x * cel + 1, y * cel + 1, cel - 2, cel - 2);
+    }
+    mundo.comp.forEach((c, i) => { g.strokeStyle = COLOR[i]; g.setLineDash([5, 4]); g.lineWidth = 3;
+      g.strokeRect(c.inicio[0] * cel + 6, c.inicio[1] * cel + 6, cel - 12, cel - 12); g.setLineDash([]); });
+    mundo.rocas.forEach(k => { const [x, y] = P(k); emoji("🪨", x, y); });
+    mundo.reveladas.forEach(k => { const [x, y] = P(k); emoji("🕳️", x, y); });
+    mundo.frutas.forEach(k => { const [x, y] = P(k); emoji("🍎", x, y, .85); });
+    mundo.cajas.forEach(k => { const [x, y] = P(k); emoji("📦", x, y, .9); });
+    mundo.mascaras.forEach(k => { const [x, y] = P(k); emoji("🎭", x, y, .85); });
+    mundo.llaves.forEach(k => { const [x, y] = P(k); emoji("🔑", x, y); });
+    emoji("💎", mundo.cristal[0], mundo.cristal[1], 1.15);
+    if (estado === "jugando" && !ocupado && mundo.turno === 0) {
+      for (const a of mundo.accionesValidas(0)) {
+        if (a === "giro" || a === "esperar") continue;
+        const salto = a.startsWith("salto_"); if (salto !== modoSalto) continue;
+        const d = mundo.destino(0, a);
+        g.fillStyle = "#ffffffaa"; g.beginPath(); g.arc((d[0] + .5) * cel, (d[1] + .5) * cel, cel * .13, 0, 7); g.fill();
+      }
+    }
+    mundo.comp.forEach((c, i) => {
+      const x = (c.pos[0] + .5) * cel, y = (c.pos[1] + .5) * cel, activo = mundo.turno === i && !mundo.terminado;
+      g.fillStyle = COLOR[i]; g.beginPath(); g.arc(x, y, cel * .38, 0, 7); g.fill();
+      g.strokeStyle = activo ? "#fff" : "#000a"; g.lineWidth = activo ? 4 : 2; g.stroke();
+      g.font = Math.floor(cel * .5) + "px " + FUENTE; g.fillStyle = "#000"; g.fillText(CARA[i], x, y + 1);
+      g.font = Math.floor(cel * .3) + "px " + FUENTE;
+      if (c.llave) g.fillText("🔑", x + cel * .3, y - cel * .3);
+      if (c.mascara) g.fillText("🎭", x - cel * .3, y - cel * .3);
+      if (c.aturdido) g.fillText("💫", x, y - cel * .42);
+      g.font = "bold " + Math.floor(cel * .22) + "px Calibri,Arial"; g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = 3;
+      g.strokeText(NOMBRES[i], x, y + cel * .47); g.fillText(NOMBRES[i], x, y + cel * .47);
+    });
+    for (const f of flotantes) {
+      g.globalAlpha = Math.max(0, 1 - f.v / 45); g.font = "bold " + Math.floor(cel * .4) + "px Impact,Arial"; g.fillStyle = f.color;
+      g.strokeStyle = "#000"; g.lineWidth = 3; g.strokeText(f.t, f.x, f.y - f.v); g.fillText(f.t, f.x, f.y - f.v); g.globalAlpha = 1;
+    }
+  }
+  function animar() { if (flotantes.length) { flotantes.forEach(f => f.v += 1); flotantes = flotantes.filter(f => f.v < 45); dibujar(); } requestAnimationFrame(animar); }
+  requestAnimationFrame(animar);
+
+  /* ---- controles ---- */
+  const MAPA = {ArrowUp:"arriba", w:"arriba", W:"arriba", ArrowDown:"abajo", s:"abajo", S:"abajo", ArrowLeft:"izquierda", a:"izquierda", A:"izquierda", ArrowRight:"derecha", d:"derecha", D:"derecha"};
+  const alternarSalto = () => { modoSalto = !modoSalto; panel(); dibujar(); };
+  addEventListener("keydown", e => {
+    if (MAPA[e.key]) { e.preventDefault(); intentar((e.shiftKey || modoSalto ? "salto_" : "") + MAPA[e.key]); }
+    else if (e.key === " ") { e.preventDefault(); intentar("giro"); }
+    else if (e.key === "e" || e.key === "E") intentar("esperar");
+    else if (e.key === "j" || e.key === "J") alternarSalto();
+  });
+  $("bU").onclick = () => mover("arriba"); $("bD").onclick = () => mover("abajo"); $("bL").onclick = () => mover("izquierda"); $("bR").onclick = () => mover("derecha");
+  $("bGiro").onclick = () => intentar("giro"); $("bEsp").onclick = () => intentar("esperar"); $("bSalto").onclick = alternarSalto; $("bMenu").onclick = menu;
+  lienzo.addEventListener("click", e => {
+    if (!mundo || estado !== "jugando") return;
+    const r = lienzo.getBoundingClientRect(), cel = r.width / mundo.tam;
+    const c = [Math.floor((e.clientX - r.left) / cel), Math.floor((e.clientY - r.top) / cel)];
+    const yo = mundo.comp[0].pos, dx = c[0] - yo[0], dy = c[1] - yo[1];
+    const dir = dx ? (dx > 0 ? "derecha" : "izquierda") : (dy > 0 ? "abajo" : "arriba");
+    if (Math.abs(dx) + Math.abs(dy) === 1) intentar(dir);
+    else if ((Math.abs(dx) === 2 && !dy) || (Math.abs(dy) === 2 && !dx)) intentar("salto_" + dir);
+    else if (!dx && !dy) intentar("giro");
+  });
+  menu();
+})();
+</script>
+</body>
+</html>
