@@ -108,6 +108,18 @@ class AgenteQ:
             if suceso["terminado"]:
                 return suceso
 
+    def ruta_aprendida(self):
+        """La mejor ruta, solo si el agente ya sabe que lleva a la meta.
+
+        Un valor positivo solo aparece cuando la recompensa de la meta llegó
+        hasta esa jugada; así no cuenta una llegada por pura suerte.
+        Devuelve la lista de casillas o None.
+        """
+        ruta, llega = self.mejor_ruta()
+        if llega and all(max(self.q[casilla].values()) > 0 for casilla in ruta[:-1]):
+            return ruta
+        return None
+
     def mejor_ruta(self):
         """Sigue siempre la mejor acción desde el inicio, sin explorar.
 
