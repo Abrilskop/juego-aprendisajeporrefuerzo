@@ -28,6 +28,14 @@ ASPECTOS = (
     {"piel": "#7b52e0", "pelo": "#35e0d0", "ropa": "#1d2a55"},       # Zed
 )
 COLORES = ("#ff9a2e", "#ff5c80", "#a98bff")
+COLOR_SOMBRA = "#1c1030"       # cada nivel lo cambia según el color del suelo
+
+
+def mezclar(a, b, t):
+    """Color intermedio entre dos #rrggbb (t de 0 a 1)."""
+    x = [int(a[k:k + 2], 16) for k in (1, 3, 5)]
+    y = [int(b[k:k + 2], 16) for k in (1, 3, 5)]
+    return "#%02x%02x%02x" % tuple(round(p + (q - p) * t) for p, q in zip(x, y))
 
 
 def poligono(c, puntos, color, borde="", grosor=1, **opciones):
@@ -59,17 +67,20 @@ def roca(c, cx, cy, s, color, semilla, tag):
                    cy + (math.sin(angulo) * r * 0.82 - 4) * s]
     poligono(c, puntos, color, "#1c1c1c", 2, tags=tag)
     poligono(c, escalar(cx, cy, s, (-24, -14, -6, -32, 14, -24, -2, -12)),
-             "#ffffff", stipple="gray50", tags=tag)
+             mezclar(color, "#ffffff", 0.35), tags=tag)
 
 
-def sombra(c, cx, cy, radio, tag):
+def sombra(c, cx, cy, radio, tag, color=None):
+    # Color liso: el punteado (stipple) es lento de pintar en Windows.
     c.create_oval(cx - radio, cy - radio * 0.3, cx + radio, cy + radio * 0.3,
-                  fill="#000000", outline="", stipple="gray25", tags=tag)
+                  fill=color or COLOR_SOMBRA, outline="", tags=tag)
 
 
-def fruta(c, cx, cy, s, t, tag):
-    sombra(c, cx, cy + 26 * s, 17 * s, tag)
-    cy += math.sin(t * 3 + cx) * 4 * s
+def fruta(c, cx, cy, s, t, tag, flotar=True, con_sombra=True):
+    if con_sombra:
+        sombra(c, cx, cy + 26 * s, 17 * s, tag)
+    if flotar:
+        cy += math.sin(t * 3 + cx) * 4 * s
     c.create_oval(escalar(cx, cy, s, (-19, -16, 19, 22)), fill="#ff8420",
                   outline="#8a3300", width=2, tags=tag)
     c.create_oval(escalar(cx, cy, s, (-11, -9, -2, 2)), fill="#ffd08a",
@@ -105,8 +116,9 @@ def llave(c, cx, cy, s, t, tag):
                   5, 30, -5, 30), "#ffd21f", "#8a6100", tags=tag)
 
 
-def mascara(c, cx, cy, s, t, tag):
-    cy += math.sin(t * 3 + cx) * 3 * s
+def mascara(c, cx, cy, s, t, tag, flotar=True):
+    if flotar:
+        cy += math.sin(t * 3 + cx) * 3 * s
     for dx, color in ((-14, "#35c76f"), (0, "#ffd23f"), (14, "#ef4b3a")):
         poligono(c, escalar(cx, cy, s, (dx - 7, -20, dx * 1.5, -38, dx + 7, -20)),
                  color, "#3b1c05", tags=tag)
@@ -148,14 +160,24 @@ def hoyo(c, cx, cy, s, tag):
                  "#c9ced4", "#454b52", tags=tag)
 
 
-def competidor(c, cx, cy, s, i, estado, t, tag, nombre=None, escala=1.0):
-    """Personaje con sus distintivos. (cx, cy) es el centro de la casilla."""
+def cuerpo(c, cx, cy, s, i, nombre=None, escala=1.0, tag="dyn"):
+    """Personaje y cartelito con el nombre (se mueven juntos: etiqueta p<i>)."""
     altura = cy - 10 * s
     dibujar_personaje(c, cx, altura, s * 0.9 * escala, etiqueta=f"p{i}",
                       **ASPECTOS[i])
     c.addtag_withtag(tag, f"p{i}")
-    if escala < 0.9:
-        return
+    if nombre and escala >= 0.9:
+        y = altura + 49 * s
+        mitad = 4 * len(nombre) + 6
+        c.create_rectangle(cx - mitad, y - 7, cx + mitad, y + 8, fill=PANEL,
+                           outline=COLORES[i], tags=(f"p{i}", tag))
+        c.create_text(cx, y, text=nombre, fill=COLORES[i], tags=(f"p{i}", tag),
+                      font=(FUENTE, -11, "bold"))
+
+
+def extras(c, cx, cy, s, i, estado, t, tag):
+    """Máscara, llave y estrellas de aturdimiento: cambian a cada rato."""
+    altura = cy - 10 * s
     if estado.mascara:
         mascara(c, cx + 38 * s, altura - 18 * s, s * 0.45, t, tag)
         c.create_oval(cx - 45 * s, altura - 55 * s, cx + 45 * s,
@@ -170,13 +192,13 @@ def competidor(c, cx, cy, s, i, estado, t, tag, nombre=None, escala=1.0):
                           altura - 52 * s + math.sin(a) * 8 * s, text="★",
                           fill="#fff36b", tags=tag,
                           font=(FUENTE, -max(10, int(18 * s))))
-    if nombre:
-        y = altura + 49 * s
-        mitad = 4 * len(nombre) + 6
-        c.create_rectangle(cx - mitad, y - 7, cx + mitad, y + 8, fill=PANEL,
-                           outline=COLORES[i], tags=tag)
-        c.create_text(cx, y, text=nombre, fill=COLORES[i], tags=tag,
-                      font=(FUENTE, -11, "bold"))
+
+
+def competidor(c, cx, cy, s, i, estado, t, tag, nombre=None, escala=1.0):
+    """Personaje completo (lo usa el menú)."""
+    cuerpo(c, cx, cy, s, i, nombre, escala, tag)
+    if escala >= 0.9:
+        extras(c, cx, cy, s, i, estado, t, tag)
 
 
 class Efectos:

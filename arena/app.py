@@ -19,7 +19,10 @@ CUADRO = 33                      # milisegundos entre cuadros
 # probabilidad de que la IA haga una jugada al azar según la dificultad
 EXPLORACION = {"Fácil": 0.15, "Normal": 0.06, "Difícil": 0.01}
 PROPIO = "Mi entrenamiento"
-VELOCIDADES = (("Normal", 1), ("Rápida", 2), ("Muy rápida", 4))
+VELOCIDADES = (("Normal", 1), ("Rápida", 2), ("Muy rápida", 4),
+               ("Instantánea", 12))
+TIPOS_OBJETO = ("frutas", "cajas", "mascaras", "llaves", "reveladas")
+TIEMPO_REAL = True               # las pruebas automáticas lo apagan
 ALGORITMOS = ("Jugador", "Q-learning", "SARSA")
 NOMBRES_ACCION = {
     "arriba": "ir arriba", "abajo": "ir abajo", "izquierda": "ir a la izquierda",
@@ -67,7 +70,9 @@ class Pantalla(tk.Frame):
         """Siguiente cuadro, dejando siempre un respiro para teclas y clics."""
         self.update_idletasks()      # pinta ahora, y así se mide el costo real
         gastado = int((time.perf_counter() - inicio) * 1000)
-        self.programar(funcion, max(10, CUADRO - gastado))
+        # Windows redondea los temporizadores a ~16 ms: se pide poco y la
+        # lógica se pone al día sola con el reloj.
+        self.programar(funcion, max(1, 16 - gastado))
 
     def destroy(self):
         if self.pendiente is not None:
@@ -167,7 +172,7 @@ class Menu(Pantalla):
         quieto = SimpleNamespace(llave=False, mascara=False, aturdido=False)
         for i, x in self.personajes:
             salto = abs(math.sin(self.t * 3 + i * 1.3)) * 14
-            g.sombra(c, x, 243, 42 - salto, "dyn")
+            g.sombra(c, x, 243, 42 - salto, "dyn", "#1c1030")
             g.competidor(c, x, 200 - salto, 1.0, i, quieto, self.t, "dyn")
         self.programar(self.animar, 40)
 
@@ -200,6 +205,9 @@ class Partida(Pantalla):
         self.crear_controles()
         app.raiz.bind("<Key>", self.al_pulsar)
         self.lienzo.bind("<Button-1>", self.al_clic)
+        self.tiempo_real = TIEMPO_REAL
+        self.ultimo = time.perf_counter()
+        self.acum = 0.0
         self.cargar_nivel()
         self.ciclo()
 
@@ -247,30 +255,20 @@ class Partida(Pantalla):
         self.by = 62 + (590 - self.ch * n) // 2
         self.s = self.cw / 112
 
-        c.create_rectangle(0, 0, 760, ALTO, fill=tema["fondo"], outline="")
-        azar = random.Random(self.numero)
-        for _ in range(70):
-            x, y = azar.uniform(0, 720), azar.uniform(0, ALTO)
-            c.create_line(x, y, x + 12, y - 5, x + 26, y, x + 40, y - 5,
-                          fill=tema["onda"], width=2, smooth=True, tags="ondas")
-        c.create_rectangle(self.bx - 8, self.by - 6,
-                           self.bx + n * self.cw + 8,
-                           self.by + n * self.ch + self.relieve + 8,
-                           fill=tema["canto"], outline="#111111", width=3,
-                           tags="suelo")
-        for y in range(n):
-            for x in range(n):
-                g.losa(c, self.bx + x * self.cw + 1, self.by + y * self.ch + 1,
-                       self.cw - 3, self.ch - 3 - self.relieve // 3,
-                       self.relieve // 3, tema["suelo"][(x + y) % 2],
-                       tema["canto"])
+        self.tema = tema
+        g.COLOR_SOMBRA = g.mezclar(tema["suelo"][0], "#000000", 0.30)
+        self.fondo_img = self.hornear_fondo(tema)   # se guarda: Tk no la retiene
+        c.create_image(0, 0, anchor="nw", image=self.fondo_img, tags="suelo")
+        for casilla in sorted(m.rocas):
+            g.roca(c, *self.punto(casilla), self.s, tema["roca"],
+                   casilla[0] * 31 + casilla[1], "suelo")
         for i, comp in enumerate(m.competidores):      # marcas de salida
             cx, cy = self.punto(comp.inicio)
             c.create_oval(cx - self.cw * 0.36, cy - self.ch * 0.30,
                           cx + self.cw * 0.36, cy + self.ch * 0.30,
                           outline=g.COLORES[i], width=3, dash=(6, 4),
                           tags="suelo")
-        self.tema = tema
+        self.cache = {}
         self.crear_panel()
 
         self.vis = [[*self.punto(comp.pos), 1.0] for comp in m.competidores]
@@ -279,11 +277,16 @@ class Partida(Pantalla):
         self.efectos = g.Efectos()
         self.registro = []
         self.animacion = None
-        self.pausa_ia = 15
+        self.pausa_ia = 8
         self.modo_salto = False
         self.temblor = 0
-        self.desplazado = (0, 0)
-        self.ondas_x = 0
+        self.objetos = {}            # figuras de lo que hay en el mapa
+        self.cuerpos = [None] * 3    # dónde está dibujado cada personaje
+        self.marcas = [None] * 3
+        self.opciones = None
+        self.off = (0, 0)            # temblor de pantalla actual
+        self.cuadro_n = 0
+        self.adornos_listos = False
         self.girando = None
         self.estado = "intro"
         self.mostrar_intro()
@@ -322,6 +325,34 @@ class Partida(Pantalla):
         m = self.mundo
         self.ver = {k: set(getattr(m, k)) for k in
                     ("frutas", "cajas", "mascaras", "llaves", "reveladas")}
+
+    def hornear_fondo(self, tema):
+        """El escenario fijo (agua, tablero, losas) en UNA imagen: Tk la
+        pinta mucho más rápido que cientos de rectángulos sueltos."""
+        n, cw, ch = self.mundo.tam, self.cw, self.ch
+        rel = self.relieve // 3
+        img = tk.PhotoImage(width=760, height=ALTO)
+        img.put(tema["fondo"], to=(0, 0, 760, ALTO))
+        azar = random.Random(self.numero)
+        for _ in range(70):
+            x, y = int(azar.uniform(0, 720)), int(azar.uniform(10, ALTO - 10))
+            for dx, dy in ((0, 0), (11, -4), (24, 0)):
+                img.put(tema["onda"], to=(x + dx, y + dy, x + dx + 12,
+                                          y + dy + 2))
+        bx, by = self.bx, self.by
+        abajo = by + n * ch + self.relieve
+        img.put("#111111", to=(bx - 11, by - 9, bx + n * cw + 11, abajo + 11))
+        img.put(tema["canto"], to=(bx - 8, by - 6, bx + n * cw + 8, abajo + 8))
+        for y in range(n):
+            for x in range(n):
+                x0, y0 = bx + x * cw + 1, by + y * ch + 1
+                w, h = cw - 3, ch - 3 - rel
+                img.put(tema["canto"], to=(x0, y0, x0 + w, y0 + h + rel))
+                img.put(tema["suelo"][(x + y) % 2],
+                        to=(x0 + 1, y0 + 1, x0 + w - 1, y0 + h - 1))
+                img.put("#fff3d6", to=(x0 + 2, y0 + 2, x0 + 3, y0 + h - 2))
+                img.put("#fff3d6", to=(x0 + 2, y0 + 2, x0 + w - 2, y0 + 3))
+        return img
 
     def punto(self, casilla):
         return (self.bx + (casilla[0] + 0.5) * self.cw,
@@ -521,7 +552,7 @@ class Partida(Pantalla):
             if tipo in ("mover", "salto"):
                 ax, ay = self.punto(suceso["de"])
                 alto = self.ch * (1.1 if tipo == "salto" else 0.35)
-                total = self.cuadros(12 if tipo == "salto" else 8)
+                total = self.cuadros(9 if tipo == "salto" else 6)
                 for k in range(1, total + 1):
                     t = k / total
                     self.vis[i] = [ax + (x - ax) * t,
@@ -530,11 +561,11 @@ class Partida(Pantalla):
                     yield
                 self.efectos.estallar(x, y + self.ch * 0.25, ("#e9d9b0",), 6, 70)
             elif tipo == "esperar":
-                yield from self.reposo(4)
+                yield from self.reposo(2)
             elif tipo == "giro":
                 self.anotar(f"{nombre} ataca con un giro")
                 self.efectos.onda(x, y, self.cw * 1.4, g.COLORES[i])
-                total = self.cuadros(10)
+                total = self.cuadros(8)
                 for k in range(total):
                     self.girando = (i, k)
                     yield
@@ -547,7 +578,7 @@ class Partida(Pantalla):
                 self.efectos.estallar(x, y, colores)
                 self.efectos.texto(x, y - 20, f"+{suceso['monedas']}", g.CLARO)
                 self.anotar(f"{nombre}: {tipo} +{suceso['monedas']}")
-                yield from self.reposo(3)
+                yield from self.reposo(2)
             elif tipo in ("llave", "mascara"):
                 self.ver["llaves" if tipo == "llave" else "mascaras"].discard(
                     suceso["a"])
@@ -555,13 +586,13 @@ class Partida(Pantalla):
                 self.efectos.estallar(x, y, ("#ffd21f", "#9dffef", "white"), 24)
                 self.efectos.texto(x, y - 30, texto, "#fff36b")
                 self.anotar(f"{nombre} consigue {tipo}")
-                yield from self.reposo(8)
+                yield from self.reposo(5)
             elif tipo == "escudo":
                 self.ver["reveladas"] = set(self.mundo.reveladas)
                 self.efectos.onda(x, y, self.cw, "#9dffef")
                 self.efectos.texto(x, y - 30, "¡Protegido!", "#9dffef")
                 self.anotar(f"La máscara salvó a {nombre}")
-                yield from self.reposo(10)
+                yield from self.reposo(6)
             elif tipo == "golpe":
                 v = suceso["victima"]
                 self.aturdidos.add(v)
@@ -573,32 +604,32 @@ class Partida(Pantalla):
                                    f"+{suceso['monedas']}", g.CLARO)
                 self.anotar(f"{nombre} golpea a {self.nombres[v]} y le quita "
                             f"{suceso['monedas']}")
-                yield from self.reposo(10)
+                yield from self.reposo(6)
             elif tipo == "robo_llave":
                 self.efectos.texto(x, y - 55, "¡ROBÓ LA LLAVE!", "#fff36b")
                 self.anotar(f"{nombre} roba la llave a "
                             f"{self.nombres[suceso['victima']]}")
-                yield from self.reposo(10)
+                yield from self.reposo(6)
             elif tipo == "caida":
                 self.ver["reveladas"].add(suceso["a"])
                 self.temblor = 10
                 self.efectos.texto(x, y - 40, f"{suceso['monedas']}", "#ff6b52")
                 self.anotar(f"¡{nombre} cayó en una trampa!")
-                total = self.cuadros(18)
+                total = self.cuadros(14)
                 for k in range(1, total + 1):
                     t = k / total
                     self.vis[i] = [x, y + t * self.ch * 0.3, 1 - t]
                     yield
                 self.efectos.estallar(x, y, ("#5a3312", "#222222", "#ff8420"), 24)
             elif tipo == "reaparece":
-                total = self.cuadros(8)
+                total = self.cuadros(6)
                 for k in range(1, total + 1):
                     self.vis[i] = [x, y, k / total]
                     yield
             elif tipo == "aturdido":
                 self.efectos.texto(x, y - 40, "Aturdido: pierde turno", "white")
                 self.anotar(f"{nombre} pierde el turno")
-                yield from self.reposo(14)
+                yield from self.reposo(8)
                 self.aturdidos.discard(i)
             elif tipo == "cristal":
                 self.temblor = 14
@@ -606,11 +637,11 @@ class Partida(Pantalla):
                     self.efectos.estallar(
                         x, y, ("#d78bff", "#ffe27a", "white"), 30, 320)
                     self.efectos.onda(x, y, self.cw * 2.5, "#d78bff")
-                    yield from self.reposo(8)
+                    yield from self.reposo(5)
                 self.efectos.texto(x, y - 50, f"+{suceso['monedas']} ¡CRISTAL!",
                                    "#fff36b")
                 self.anotar(f"¡{nombre} toma el cristal!")
-                yield from self.reposo(24)
+                yield from self.reposo(14)
         self.sincronizar()
         for i, comp in enumerate(self.mundo.competidores):
             self.vis[i] = [*self.punto(comp.pos), 1.0]
@@ -619,112 +650,206 @@ class Partida(Pantalla):
         for _ in range(self.cuadros(base)):
             yield
 
-    # ---------- ciclo de dibujo ----------
+    # ---------- ciclo y dibujo ----------
+    #
+    # Tk pinta TODO lo que cae dentro del rectángulo que cambió. Por eso:
+    #  - el escenario fijo es una sola imagen,
+    #  - cada objeto se dibuja una vez y después solo se mueve,
+    #  - los adornos que cambian por todo el tablero (frutas que flotan,
+    #    cristal que brilla) se actualizan 8 veces por segundo, y los
+    #    movimientos de los personajes, 30 veces por segundo.
 
     def ciclo(self):
-        inicio = time.perf_counter()
-        dt = CUADRO / 1000
-        if not self.pausado:
-            self.t += dt
-            self.efectos.avanzar(dt)
-            if self.animacion is not None:
-                try:
-                    next(self.animacion)
-                except StopIteration:
-                    self.animacion = None
-                    self.pausa_ia = self.cuadros(10)
-            elif self.estado == "jugando":
-                if self.mundo.terminado:
-                    self.terminar_nivel()
-                elif not (self.con_humano and self.mundo.turno == 0):
-                    self.pausa_ia -= 1
-                    if self.pausa_ia <= 0:
-                        self.turno_ia()
+        ahora = time.perf_counter()
+        if self.tiempo_real:
+            # La lógica avanza según el reloj: si pintar tarda más, el juego
+            # no se vuelve lento, solo salta algún cuadro.
+            self.acum = min(self.acum + ahora - self.ultimo, 0.2)
+            pasos = 0
+            while self.acum >= CUADRO / 1000 and pasos < 4:
+                self.acum -= CUADRO / 1000
+                self.avanzar()
+                pasos += 1
+        else:
+            self.avanzar()           # pruebas automáticas: un paso por llamada
+        self.ultimo = ahora
         self.dibujar()
-        self.programar_cuadro(self.ciclo, inicio)
+        self.programar_cuadro(self.ciclo, ahora)
+
+    def avanzar(self):
+        """Un paso de la lógica (1/30 s): animaciones y turnos."""
+        if self.pausado:
+            return
+        dt = CUADRO / 1000
+        self.t += dt
+        self.cuadro_n += 1
+        self.efectos.avanzar(dt)
+        if self.animacion is not None:
+            try:
+                next(self.animacion)
+            except StopIteration:
+                self.animacion = None
+                self.pausa_ia = self.cuadros(3)
+        elif self.estado == "jugando":
+            if self.mundo.terminado:
+                self.terminar_nivel()
+            elif not (self.con_humano and self.mundo.turno == 0):
+                self.pausa_ia -= 1
+                if self.pausa_ia <= 0:
+                    self.turno_ia()
+
+    def nuevo(self, *etiquetas):
+        """Lo recién dibujado hereda el temblor de pantalla del momento."""
+        for etiqueta in etiquetas:
+            self.lienzo.move(etiqueta, *self.off)
+
+    def sincronizar_objetos(self):
+        """Crea y borra figuras para que coincidan con lo que hay en el mapa."""
+        c, s = self.lienzo, self.s
+        deseado = {(tipo, casilla) for tipo in TIPOS_OBJETO
+                   for casilla in self.ver[tipo]}
+        sobran = [k for k in self.objetos if k not in deseado]
+        faltan = deseado - self.objetos.keys()
+        for clave in sobran:
+            tag = self.objetos.pop(clave)[0]
+            c.delete(tag, tag + "s")
+        for clave in sorted(faltan):
+            tipo, casilla = clave
+            cx, cy = self.punto(casilla)
+            tag = f"o_{tipo}_{casilla[0]}_{casilla[1]}"
+            sombra, figura = (tag + "s", "dyn"), (tag, "dyn")
+            if tipo == "frutas":
+                g.sombra(c, cx, cy + 26 * s, 17 * s, sombra)
+                g.fruta(c, cx, cy, s, 0, figura, flotar=False,
+                        con_sombra=False)
+            elif tipo == "cajas":
+                g.caja(c, cx, cy, s, figura)
+            elif tipo == "mascaras":
+                g.sombra(c, cx, cy + 30 * s, 20 * s, sombra)
+                g.mascara(c, cx, cy, s * 0.8, 0, figura, flotar=False)
+            elif tipo == "llaves":
+                g.sombra(c, cx, cy + 30 * s, 20 * s, sombra)
+            else:
+                g.hoyo(c, cx, cy, s, figura)
+            self.objetos[clave] = [tag, 0.0]
+            self.nuevo(tag, tag + "s")
+        return bool(sobran or faltan)
 
     def dibujar(self):
         c, m, s, t = self.lienzo, self.mundo, self.s, self.t
-        c.delete("dyn")
-        vaiven = round(math.sin(t * 1.3) * 14)
-        c.move("ondas", vaiven - self.ondas_x, 0)
-        self.ondas_x = vaiven
 
-        if self.mi_turno():
-            self.resaltar_opciones()
-        for casilla in self.ver["reveladas"]:
-            g.hoyo(c, *self.punto(casilla), s, "dyn")
-
-        # Se dibuja fila por fila para que lo de adelante tape lo de atrás.
-        por_fila = {}
-        for i, (x, y, escala) in enumerate(self.vis):
-            fila = max(0, min(m.tam - 1, int((y - self.by) / self.ch + 0.25)))
-            por_fila.setdefault(fila, []).append((y, i, x, escala))
-        for fila in range(m.tam):
-            for col in range(m.tam):
-                casilla = (col, fila)
-                cx, cy = self.punto(casilla)
-                if casilla in m.rocas:
-                    g.roca(c, cx, cy, s, self.tema["roca"], col * 31 + fila,
-                           "dyn")
-                elif casilla == m.cristal:
-                    abierto = any(x.llave for x in m.competidores)
-                    g.cristal(c, cx, cy, s, t, abierto, "dyn")
-                if casilla in self.ver["frutas"]:
-                    g.fruta(c, cx, cy, s, t, "dyn")
-                if casilla in self.ver["cajas"]:
-                    g.caja(c, cx, cy, s, "dyn")
-                if casilla in self.ver["mascaras"]:
-                    g.sombra(c, cx, cy + 30 * s, 20 * s, "dyn")
-                    g.mascara(c, cx, cy, s * 0.8, t, "dyn")
-                if casilla in self.ver["llaves"]:
-                    g.sombra(c, cx, cy + 30 * s, 20 * s, "dyn")
-                    g.llave(c, cx, cy, s, t, "dyn")
-            for y, i, x, escala in sorted(por_fila.get(fila, ())):
-                self.dibujar_competidor(i, x, y, escala)
-        self.efectos.dibujar(c, "dyn")
-
-        # Temblor de pantalla tras golpes y caídas.
+        # Temblor de pantalla: se mueve lo ya dibujado.
         dx = dy = 0
         if self.temblor > 0:
             self.temblor -= 1
-            dx = self.azar_visual(self.temblor)
-            dy = self.azar_visual(self.temblor)
-        c.move("suelo", dx - self.desplazado[0], dy - self.desplazado[1])
-        c.move("dyn", dx, dy)
-        self.desplazado = (dx, dy)
-        c.tag_raise("capa")
+            dx, dy = self.azar_visual(self.temblor), self.azar_visual(self.temblor)
+        if (dx, dy) != self.off:
+            c.move("suelo", dx - self.off[0], dy - self.off[1])
+            c.move("dyn", dx - self.off[0], dy - self.off[1])
+            self.off = (dx, dy)
+
+        cambio = self.sincronizar_objetos()
+        lento = self.cuadro_n % 4 == 0 or self.temblor > 0
+        if self.estado != "jugando" and self.adornos_listos:
+            lento = False                      # con un aviso encima, todo quieto
+        if lento:
+            self.adornos_listos = True
+            for (tipo, casilla), dato in self.objetos.items():   # flotan
+                if tipo in ("frutas", "mascaras"):
+                    flote = (math.sin(t * 3 + self.punto(casilla)[0])
+                             * (4 if tipo == "frutas" else 3) * s)
+                    if abs(flote - dato[1]) > 0.4:
+                        c.move(dato[0], 0, flote - dato[1])
+                        dato[1] = flote
+            c.delete("anim")                                       # brillan
+            g.cristal(c, *self.punto(m.cristal), s, t,
+                      any(x.llave for x in m.competidores), ("dyn", "anim"))
+            for casilla in self.ver["llaves"]:
+                g.llave(c, *self.punto(casilla), s, t, ("dyn", "anim"))
+            self.nuevo("anim")
+            cambio = True
+
+        # Personajes: se dibujan una vez y después solo se desplazan.
+        movidos = False
+        for i, (x, y, escala) in enumerate(self.vis):
+            antes = self.cuerpos[i]
+            if antes is None or abs(antes[2] - escala) > 1e-3:
+                c.delete(f"p{i}", f"sp{i}")
+                g.sombra(c, x, y + 30 * s, 28 * s * escala, (f"sp{i}", "dyn"))
+                g.cuerpo(c, x, y, s, i, self.nombres[i], escala)
+                self.nuevo(f"p{i}", f"sp{i}")
+                movidos = True
+            elif (x, y) != antes[:2]:
+                c.move(f"p{i}", x - antes[0], y - antes[1])
+                c.move(f"sp{i}", x - antes[0], y - antes[1])
+                movidos = True
+            self.cuerpos[i] = (x, y, escala)
+
+        # Detalles que siguen al personaje (máscara, llave, estrellas...).
+        for i, (x, y, escala) in enumerate(self.vis):
+            comp = m.competidores[i]
+            turno = (self.estado == "jugando" and not m.terminado
+                     and self.animacion is None and m.turno == i)
+            marca = (comp.llave, comp.mascara, i in self.aturdidos, turno,
+                     self.girando if self.girando and self.girando[0] == i
+                     else None)
+            if not (movidos or lento or marca != self.marcas[i]):
+                continue
+            self.marcas[i] = marca
+            c.delete(f"ex{i}")
+            if escala >= 0.9:
+                etiqueta = (f"ex{i}", "dyn")
+                g.extras(c, x, y, s, i, SimpleNamespace(
+                    llave=comp.llave, mascara=comp.mascara,
+                    aturdido=i in self.aturdidos), t, etiqueta)
+                if marca[4]:
+                    k = marca[4][1]
+                    for j in range(3):
+                        r = self.cw * (0.35 + j * 0.14)
+                        c.create_arc(x - r, y - r * 0.55 - j * 6, x + r,
+                                     y + r * 0.55 - j * 6, start=k * 70 + j * 120,
+                                     extent=220, style="arc",
+                                     outline=g.COLORES[i], width=5 - j,
+                                     tags=etiqueta)
+                if turno:
+                    arriba = y - 66 * s + math.sin(t * 8) * 4
+                    g.poligono(c, (x - 9, arriba - 12, x + 9, arriba - 12, x,
+                                   arriba), g.COLORES[i], "white", 2,
+                               tags=etiqueta)
+                self.nuevo(f"ex{i}")
+            cambio = True
+
+        # Casillas que puedes elegir en tu turno.
+        yo = m.competidores[0]
+        opciones = (self.mi_turno(), self.modo_salto, yo.pos, yo.recarga_giro,
+                    yo.recarga_salto)
+        if lento or opciones != self.opciones:
+            self.opciones = opciones
+            c.delete("res")
+            if opciones[0]:
+                self.resaltar_opciones()
+                self.nuevo("res")
+                c.tag_lower("res", "sp0")
+            cambio = True
+
+        if cambio:
+            for i in sorted(range(3), key=lambda k: self.vis[k][1]):
+                for etiqueta in (f"sp{i}", f"p{i}", f"ex{i}"):
+                    c.tag_raise(etiqueta)
+
+        c.delete("efx")                       # chispas y textos que suben
+        if self.efectos.particulas or self.efectos.textos or self.efectos.ondas:
+            self.efectos.dibujar(c, ("dyn", "efx"))
+            self.nuevo("efx")
+            cambio = True
+        if cambio:
+            c.tag_raise("capa")
         self.actualizar_panel()
 
     @staticmethod
     def azar_visual(fuerza):
         # Usa un azar aparte para no alterar las decisiones de las IA.
         return random.randint(-1, 1) * min(6, fuerza)
-
-    def dibujar_competidor(self, i, x, y, escala):
-        c, comp = self.lienzo, self.mundo.competidores[i]
-        casilla_y = self.punto(comp.pos)[1]
-        g.sombra(c, x, max(y, casilla_y if self.animacion is None else y)
-                 + 30 * self.s, 28 * self.s * escala, "dyn")
-        estado = SimpleNamespace(llave=comp.llave, mascara=comp.mascara,
-                                 aturdido=i in self.aturdidos)
-        if self.girando and self.girando[0] == i:
-            k = self.girando[1]
-            for j in range(3):
-                r = self.cw * (0.35 + j * 0.14)
-                c.create_arc(x - r, y - r * 0.55 - j * 6, x + r,
-                             y + r * 0.55 - j * 6, start=k * 70 + j * 120,
-                             extent=220, style="arc", outline=g.COLORES[i],
-                             width=5 - j, tags="dyn")
-            x += math.sin(k * 2.2) * 8 * self.s
-        g.competidor(c, x, y, self.s, i, estado, self.t, "dyn",
-                     self.nombres[i], escala)
-        if (self.estado == "jugando" and not self.mundo.terminado
-                and self.animacion is None and self.mundo.turno == i):
-            salto = math.sin(self.t * 8) * 4
-            arriba = y - 66 * self.s + salto
-            g.poligono(c, (x - 9, arriba - 12, x + 9, arriba - 12, x, arriba),
-                       g.COLORES[i], "white", 2, tags="dyn")
 
     def resaltar_opciones(self):
         c, m = self.lienzo, self.mundo
@@ -739,7 +864,7 @@ class Partida(Pantalla):
             r = self.cw / 2 - 6 + math.sin(self.t * 7) * 2
             c.create_rectangle(cx - r, cy - r * 0.8, cx + r, cy + r * 0.8,
                                outline="#35e8ff" if salto else "#39ff6a",
-                               width=3, tags="dyn")
+                               width=3, tags=("dyn", "res"))
         if yo.recarga_giro == 0 and any(
                 vecinas(yo.pos, r.pos) for r in m.competidores[1:]):
             for dx in (-1, 0, 1):
@@ -748,11 +873,20 @@ class Partida(Pantalla):
                     if (dx or dy) and m.dentro(casilla):
                         cx, cy = self.punto(casilla)
                         c.create_oval(cx - 8, cy - 6, cx + 8, cy + 6,
-                                      outline="#ff3b2f", width=3, tags="dyn")
+                                      outline="#ff3b2f", width=3,
+                                      tags=("dyn", "res"))
+
+    def fijar(self, item, **opciones):
+        """itemconfigure solo si algo cambió (cada cambio hace repintar)."""
+        previo = self.cache.setdefault(item, {})
+        cambios = {k: v for k, v in opciones.items() if previo.get(k) != v}
+        if cambios:
+            previo.update(cambios)
+            self.lienzo.itemconfigure(item, **cambios)
 
     def actualizar_panel(self):
-        c, m = self.lienzo, self.mundo
-        c.itemconfigure(self.cabecera, text=(
+        m = self.mundo
+        self.fijar(self.cabecera, text=(
             f"NIVEL {self.numero + 1} · {m.nivel['nombre']}      "
             f"Ronda {m.ronda}/{m.nivel['rondas']}"))
         for i, (marco, lineas) in enumerate(self.tarjetas):
@@ -767,10 +901,10 @@ class Partida(Pantalla):
             textos = (f"{comp.monedas} monedas",
                       f"{tiene}     Campaña: {self.totales[i]}", recargas)
             for item, texto in zip(lineas, textos):
-                c.itemconfigure(item, text=texto)
+                self.fijar(item, text=texto)
             activo = self.estado == "jugando" and m.turno == i
-            c.itemconfigure(marco, width=5 if activo else 2)
-        c.itemconfigure(self.texto_registro, text="\n".join(self.registro))
+            self.fijar(marco, width=5 if activo else 2)
+        self.fijar(self.texto_registro, text="\n".join(self.registro))
         if self.pausado:
             ayuda = "PAUSA"
         elif self.mi_turno():
@@ -782,9 +916,11 @@ class Partida(Pantalla):
             ayuda = f"Juega {self.nombres[m.turno]}…"
         else:
             ayuda = ""
-        c.itemconfigure(self.ayuda, text=ayuda)
-        self.botones["salto"].config(bg="#35e8ff" if self.modo_salto
-                                     else g.BORDE)
+        self.fijar(self.ayuda, text=ayuda)
+        color = "#35e8ff" if self.modo_salto else g.BORDE
+        if self.cache.get("bg_salto") != color:
+            self.cache["bg_salto"] = color
+            self.botones["salto"].config(bg=color)
 
 
 class Dojo(Pantalla):
